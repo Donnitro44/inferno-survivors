@@ -5371,7 +5371,8 @@ function figurenZeigen(sz){
   for (let i = 0; i < q.length; i++) {
     const f = q[i];
     let key = f.c._pk;
-    if (!key) { key = f.c._pk = 'fig' + (++FIGN); sz.textures.create(key, f.c, f.c.width, f.c.height); }
+    // Textur anlegen und den Ausschnitt "__BASE" (das ganze Bild) festlegen, sonst kann Phaser sie nicht anzeigen
+    if (!key) { key = f.c._pk = 'fig' + (++FIGN); sz.textures.create(key, f.c, f.c.width, f.c.height).add('__BASE', 0, 0, 0, f.c.width, f.c.height); }
     let im = pool[i];
     if (!im) { im = sz.add.image(0, 0, key).setOrigin(0, 0); pool.push(im); }
     else if (im.texture.key !== key) im.setTexture(key);
