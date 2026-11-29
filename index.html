@@ -50,6 +50,9 @@ let OX = 0, OY = 0;
 const TEST = { on: false, open: true, god: false, sp: true, gt: true, ts: 1, boss: '' };
 function rs(){ if (PH) cv.style.width = cv.style.height = ''; const r = cv.getBoundingClientRect(); OX = r.left; OY = r.top; W = DC.width = Math.round(r.width) || innerWidth; H = DC.height = Math.round(r.height) || innerHeight; if (DCO) { DCO.width = W; DCO.height = H; } if (PGresize) PGresize(); }
 addEventListener('resize', rs); rs();
+// Handy erkennen: Touch-Bedienung oder kleiner Bildschirm
+const TOUCHMQ = matchMedia('(pointer: coarse)');
+function HANDY(){ return TOUCHMQ.matches || Math.min(W, H) < 500; }
 
 // ---------- Zeichen-Helfer (Comic-Stil) ----------
 const INK = '#1b0a12';
@@ -3344,7 +3347,28 @@ function drawPause(){
     ctx.font = '16px Georgia, serif'; ctx.fillStyle = '#cfc7bd';
     ctx.fillText(DIFFS[DI][0] + '  ·  ' + (cls ? cls.name + '  ·  ' : '') + 'Stufe ' + lvl + '  ·  ' + Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0') + '  ·  ' + kills + ' Seelen', W / 2, y0 - 18);
   }
-  for (const b of pauseButtons()) drawBtn(b);
+  const PB = pauseButtons(); for (const b of PB) drawBtn(b);
+  // Fähigkeiten und Boni mit Stufe (auf dem Handy nur hier zu sehen)
+  if (paused === 'main' && S) {
+    const L = [];
+    for (const k in S) L.push([SK[k].name + '  ' + (S[k].lvl >= 10 ? 'MAX' : 'Stufe ' + S[k].lvl), S[k].lvl >= 10 ? '#ffd24a' : '#f1e4d2', 16]);
+    for (const k in PS) L.push([PV[k].name + '  ' + PS[k], '#ffb23a', 14]);
+    const lb = PB[PB.length - 1], fb = PB[0];
+    // unter den Knöpfen, oder (Handy quer, wenig Höhe) rechts daneben
+    const side = (H - 50 - (lb.y + lb.h + 34)) / 22 < 4 && fb.x >= 200;
+    const yS = side ? fb.y + 10 : lb.y + lb.h + 34, two = !side && W >= 560 && L.length > 6, rows = two ? Math.ceil(L.length / 2) : L.length;
+    const maxR = Math.max(0, Math.floor((H - 50 - yS) / 22)), show = Math.min(rows, maxR);
+    if (L.length && show > 0) {
+      const sx = fb.x + fb.w + 24;
+      ctx.textAlign = side ? 'left' : 'center'; txt('Deine Fähigkeiten', side ? sx : W / 2, yS - 8, 18, '#d9c4ff');
+      for (let i = 0; i < L.length; i++) {
+        const r = two ? i % rows : i, c = two ? Math.floor(i / rows) : 0; if (r >= show) continue;
+        txt(L[i][0], side ? sx : two ? W / 2 + (c ? 1 : -1) * Math.min(170, W / 4) : W / 2, yS + 18 + r * 22, side ? Math.min(L[i][2], 15) : L[i][2], L[i][1]);
+      }
+      if (show < rows) txt('…', side ? sx : W / 2, yS + 18 + show * 22, 16, '#9a8a94');
+      ctx.textAlign = 'center';
+    }
+  }
   ctx.font = '14px Georgia, serif'; ctx.fillStyle = '#9a8a94'; ctx.textAlign = 'center';
   ctx.fillText(paused === 'settings' ? 'Esc: zurück' : 'Esc: weiterspielen', W / 2, H - 24);
 }
@@ -5259,9 +5283,12 @@ function draw(){
   drawXpBar();
   ctx.textAlign = 'left'; txt('Zeit ' + m + ':' + s + '   Seelen ' + kills, 16, 84, 17, '#f1e4d2');
   txt('Stufe ' + lvl, 16, 106, 17, '#d9c4ff');
-  let yy = 128;
-  for (const k in S) { txt(SK[k].name + ' ' + (S[k].lvl >= 10 ? 'MAX' : S[k].lvl), 16, yy, 14, S[k].lvl >= 10 ? '#ffd24a' : '#f1e4d2'); yy += 20; }
-  for (const k in PS) { txt(PV[k].name + ' ' + PS[k], 16, yy, 13, '#ffb23a'); yy += 18; }
+  // Skill-Liste nur auf großen Bildschirmen ohne Touch; auf dem Handy steht sie im Pausenmenü
+  if (!HANDY()) {
+    let yy = 128;
+    for (const k in S) { txt(SK[k].name + ' ' + (S[k].lvl >= 10 ? 'MAX' : S[k].lvl), 16, yy, 14, S[k].lvl >= 10 ? '#ffd24a' : '#f1e4d2'); yy += 20; }
+    for (const k in PS) { txt(PV[k].name + ' ' + PS[k], 16, yy, 13, '#ffb23a'); yy += 18; }
+  }
   if (OB.ph === 'trans') { const al = OB.tt > 3 ? 4 - OB.tt : OB.tt / 3; ctx.fillStyle = 'rgba(0,0,0,' + Math.max(0, Math.min(1, al)) + ')'; ctx.fillRect(0, 0, W, H); }
   drawLootMsg();
   if (EVO) { ctx.textAlign = 'center'; ctx.globalAlpha = Math.min(1, EVO.t * 1.5); const sz = 24 + (EVO.tr >= 4 ? 6 : 0) + Math.max(0, (EVO.t - 2.3)) * 30; txt(EVO.name + (EVO.tr >= 4 ? ' \u2013 MEISTERSCHAFT!' : ' ' + TNAME[EVO.tr] + '!'), W / 2, H * 0.3, sz, TCOL[EVO.tr]); txt('Stufe ' + EVO.l + ' \u00b7 der Skill wird imposanter', W / 2, H * 0.3 + 26, 15, '#f1e4d2'); ctx.globalAlpha = 1; ctx.textAlign = 'left'; }
