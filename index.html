@@ -49,7 +49,22 @@ function nachOben(ZE){ ctx.restore(); ctx = octx; obenAktiv = true; ctx.save(); 
 let W, H;
 let OX = 0, OY = 0;
 const TEST = { on: false, open: true, god: false, sp: true, gt: true, ts: 1, boss: '' };
-function rs(){ if (PH) cv.style.width = cv.style.height = ''; const r = cv.getBoundingClientRect(); OX = r.left; OY = r.top; W = DC.width = Math.round(r.width) || innerWidth; H = DC.height = Math.round(r.height) || innerHeight; if (DCO) { DCO.width = W; DCO.height = H; } if (PGresize) PGresize(); }
+// Schärfe: GR = Bildpunkte pro Spiel-Pixel. Handys haben 2–3x feinere Bildschirme; wir zeichnen mit bis zu 2x
+// (mehr kostet zu viel Leistung). W/H bleiben in Spiel-Pixeln, nur die Zeichenflächen werden größer.
+let GR = 1;
+function rs(){
+  if (PH) cv.style.width = cv.style.height = '';
+  const r = cv.getBoundingClientRect(); OX = r.left; OY = r.top; W = Math.round(r.width) || innerWidth; H = Math.round(r.height) || innerHeight;
+  let hd = true; try { hd = OPT.hd !== false; } catch (e) {}
+  GR = hd ? Math.min(2, Math.max(1, window.devicePixelRatio || 1)) : 1;
+  DC.width = Math.round(W * GR); DC.height = Math.round(H * GR);
+  if (DCO) { DCO.width = DC.width; DCO.height = DC.height; }
+  if (PGresize) { PGresize(); cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
+}
+// Zwischenspeicher-Leinwand in Schärfe GR: _w/_h = Größe in Spiel-Pixeln, beim Zeichnen immer mit diesen Maßen ausgeben
+function hiCanvas(w, h, r){ r = r || GR; const c = document.createElement('canvas'); c.width = Math.ceil(w * r); c.height = Math.ceil(h * r); c._r = r; c._w = w; c._h = h; return c; }
+// Schärfe der Figurenbilder: nur so fein wie auf dem Bildschirm nötig (Zoom × GR), in Stufen 1 / 1,5 / 2, spart Speicher
+function sprRes(){ if (menu || sel) return GR; const z = ZM * GR; return z <= 1.1 ? 1 : z <= 1.6 ? 1.5 : 2; }
 addEventListener('resize', rs); rs();
 // Handy erkennen: Touch-Bedienung oder kleiner Bildschirm
 const TOUCHMQ = matchMedia('(pointer: coarse)');
@@ -136,39 +151,40 @@ const SPR = new Map(), SF = 12, ORB = {}, FBS = [];
 function drawSpr(fn, x, y, sc, flip, e){
   const per = fn === lord ? 2.094 : (fn === imp || fn === brute) ? 1.257 : 1.571;
   if (e.ph === undefined) e.ph = Math.random() * 10;
-  const fr = Math.floor((A + e.ph) / per * SF) % SF, key = fn.name + sc + (flip ? 'f' : 'n') + fr + (e.tint || '');
+  const SR = sprRes(), fr = Math.floor((A + e.ph) / per * SF) % SF, key = fn.name + sc + (flip ? 'f' : 'n') + fr + (e.tint || '') + '@' + SR;
   let c = SPR.get(key);
   if (!c) {
     const bw = Math.ceil(200 * sc), bh = Math.ceil(220 * sc);
-    c = document.createElement('canvas'); c.width = bw; c.height = bh;
+    c = hiCanvas(bw, bh, SR);
     const g = c.getContext('2d'); const pc = ctx; ctx = g;
-    g.translate(bw / 2, bh - 20 * sc); g.scale(flip ? -sc : sc, sc);
+    g.scale(SR, SR); g.translate(bw / 2, bh - 20 * sc); g.scale(flip ? -sc : sc, sc);
     fn(0, 0, fr / SF * per);
-    if (e.tint) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.45; g.fillStyle = e.tint; g.fillRect(0, 0, bw, bh); }
+    if (e.tint) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.45; g.fillStyle = e.tint; g.fillRect(0, 0, c.width, c.height); }
     ctx = pc; SPR.set(key, c);
   }
-  if (FIGQ) { FIGQ.push({ c, x: x - c.width / 2, y: y - (c.height - 20 * sc), a: ctx.globalAlpha }); return; } // Phaser-Figur statt Zeichnen
-  ctx.drawImage(c, x - c.width / 2, y - (c.height - 20 * sc));
+  if (FIGQ) { FIGQ.push({ c, x: x - c._w / 2, y: y - (c._h - 20 * sc), a: ctx.globalAlpha }); return; } // Phaser-Figur statt Zeichnen
+  ctx.drawImage(c, x - c._w / 2, y - (c._h - 20 * sc), c._w, c._h);
 }
 function drawOrb(x, y, k, b){
-  if (!ORB[k]) {
-    const r = [6, 9, 12, 15][k], col = ['#8a5cff', '#b78cff', '#d0a8ff', '#ffd8ff'][k], c = document.createElement('canvas'); c.width = 60; c.height = 64;
-    const g = c.getContext('2d'); const pc = ctx; ctx = g;
+  const ok = k + '@' + GR;
+  if (!ORB[ok]) {
+    const r = [6, 9, 12, 15][k], col = ['#8a5cff', '#b78cff', '#d0a8ff', '#ffd8ff'][k], c = hiCanvas(60, 64);
+    const g = c.getContext('2d'); const pc = ctx; ctx = g; g.scale(GR, GR);
     g.beginPath(); g.ellipse(30, 54, r, r * 0.35, 0, 0, 6.283); g.fillStyle = 'rgba(0,0,0,.4)'; g.fill();
     g.beginPath(); g.arc(30, 36, r + 6 + k * 3, 0, 6.283); g.fillStyle = 'rgba(170,120,255,' + (0.22 + k * 0.08) + ')'; g.fill();
     ell(30, 36, r, r, col, 3);
     g.beginPath(); g.arc(30 - r * 0.3, 36 - r * 0.3, r * 0.3, 0, 6.283); g.fillStyle = '#fff'; g.fill();
-    ctx = pc; ORB[k] = c;
+    ctx = pc; ORB[ok] = c;
   }
-  ctx.drawImage(ORB[k], x - 30, y - 54 + b);
+  ctx.drawImage(ORB[ok], x - 30, y - 54 + b, 60, 64);
 }
 function fireSprite(cc){
-  const fc = cc !== undefined ? cc : fxCol(), fr = Math.floor(A * 20) % 6, key = fr + (fc || '');
+  const fc = cc !== undefined ? cc : fxCol(), fr = Math.floor(A * 20) % 6, key = fr + (fc || '') + '@' + GR;
   if (!FBS[key]) {
-    const c = document.createElement('canvas'); c.width = 72; c.height = 72;
-    const g = c.getContext('2d'); const pc = ctx; ctx = g; g.translate(40, 36);
+    const c = hiCanvas(72, 72);
+    const g = c.getContext('2d'); const pc = ctx; ctx = g; g.scale(GR, GR); g.translate(40, 36);
     fireball(0, 0, fr / 6 * 0.628);
-    if (fc) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.6; g.fillStyle = fc; g.fillRect(0, 0, 72, 72); }
+    if (fc) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.6; g.fillStyle = fc; g.fillRect(0, 0, c.width, c.height); }
     ctx = pc; FBS[key] = c;
   }
   return FBS[key];
@@ -2691,8 +2707,8 @@ function drawProj(b){
     ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(14, 0); ctx.lineCap = 'round';
     ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = '#8a5a2a'; ctx.stroke();
     poly([[12, -5], [27, 0], [12, 5]], '#cfd6e0', 3); ell(9, 0, 2.5, 3.5, '#c4161c', 1);
-  } else if (b.look === 'meteor') { ctx.rotate(b.a); ctx.scale(2.2, 2.2); ctx.drawImage(fireSprite(), -40, -36); }
-  else { ctx.rotate(b.a); ctx.scale(1.4, 1.4); ctx.drawImage(fireSprite(), -40, -36); }
+  } else if (b.look === 'meteor') { ctx.rotate(b.a); ctx.scale(2.2, 2.2); ctx.drawImage(fireSprite(), -40, -36, 72, 72); }
+  else { ctx.rotate(b.a); ctx.scale(1.4, 1.4); ctx.drawImage(fireSprite(), -40, -36, 72, 72); }
 }
 function drawOrbit(look, p){
   if (look === 'dagger') { ctx.rotate(A * 10); poly([[0, -14], [4, -1], [0, 3], [-4, -1]], '#cfd6e0', 2.5); ell(0, 7, 2.5, 4, '#6b4a2a', 2); }
@@ -2876,7 +2892,7 @@ function drawSelect(){
 // ---------- Hauptmenü ----------
 function loadJ(k, d){ try { const v = localStorage.getItem(k); return v ? Object.assign(d, JSON.parse(v)) : d; } catch (e) { return d; } }
 function saveJ(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-const OPT = loadJ('inferno-settings', { shake: true, nums: true, parts: true, fps: false, music: true, sfx: true });
+const OPT = loadJ('inferno-settings', { shake: true, nums: true, parts: true, fps: false, music: true, sfx: true, hd: true });
 if (OPT.music === undefined) OPT.music = true; if (OPT.sfx === undefined) OPT.sfx = true;
 let HS = loadJ('inferno-scores', { list: [] }).list;
 let PNAME = loadJ('inferno-name', { n: '' }).n;
@@ -2889,7 +2905,7 @@ const DIFFS = [['Leicht', 75, '#4ade6a'], ['Normal', 100, '#4a9aff'], ['Hart', 1
 let DI = loadJ('inferno-diff', { i: 2 }).i, DIFF = DIFFS[DI][1] / 125;
 function setDiff(i){ DI = i; DIFF = DIFFS[i][1] / 125; saveJ('inferno-diff', { i }); menu = null; sel = true; }
 function setWorld(w){ WORLD = w; saveJ('inferno-world', { w }); menu = null; sel = true; }
-const OPTS = [['music', 'Musik'], ['sfx', 'Soundeffekte'], ['shake', 'Bildschirmwackeln'], ['nums', 'Schadenszahlen'], ['parts', 'Partikel'], ['fps', 'FPS-Anzeige']];
+const OPTS = [['music', 'Musik'], ['sfx', 'Soundeffekte'], ['hd', 'Scharfe Grafik'], ['shake', 'Bildschirmwackeln'], ['nums', 'Schadenszahlen'], ['parts', 'Partikel'], ['fps', 'FPS-Anzeige']];
 cv.addEventListener('pointermove', e => { MX = (e.clientX - OX); MY = (e.clientY - OY); });
 function saveScore(){
   if (TEST.on) return;
@@ -2937,7 +2953,7 @@ function menuButtons(){
     out.push({ x: x + hb + gap, y: by, w: hb, h: 46, label: 'Zurück', act: () => { menu = 'main'; } });
   } else if (menu === 'settings') {
     const y0 = subY();
-    OPTS.forEach((o, i) => add(o[1], () => { OPT[o[0]] = !OPT[o[0]]; saveJ('inferno-settings', OPT); audioOpts(); }, y0 + i * (bh + gap), { tog: o[0] }));
+    OPTS.forEach((o, i) => add(o[1], () => { OPT[o[0]] = !OPT[o[0]]; saveJ('inferno-settings', OPT); audioOpts(); if (o[0] === 'hd') rs(); }, y0 + i * (bh + gap), { tog: o[0] }));
     add('Zurück', () => { menu = 'main'; }, y0 + OPTS.length * (bh + gap) + 10);
   } else if (menu === 'scores') {
     const y = subY() + 350, half = (bw - gap) / 2;
@@ -3331,7 +3347,7 @@ function pauseBtn(){ return { x: W - 60, y: 12, w: 48, h: 40, label: 'II' }; }
 function pauseButtons(){
   const bw = Math.min(300, W - 60), bh = 52, gap = 12, x = (W - bw) / 2, out = [], y0 = Math.max(H * 0.34, 150);
   if (paused === 'settings') {
-    OPTS.forEach((o, i) => out.push({ x, y: y0 + i * (bh + gap), w: bw, h: bh, label: o[1], tog: o[0], act: () => { OPT[o[0]] = !OPT[o[0]]; saveJ('inferno-settings', OPT); audioOpts(); } }));
+    OPTS.forEach((o, i) => out.push({ x, y: y0 + i * (bh + gap), w: bw, h: bh, label: o[1], tog: o[0], act: () => { OPT[o[0]] = !OPT[o[0]]; saveJ('inferno-settings', OPT); audioOpts(); if (o[0] === 'hd') rs(); } }));
     out.push({ x, y: y0 + OPTS.length * (bh + gap) + 10, w: bw, h: bh, label: 'Zurück', act: () => { paused = 'main'; } });
   } else {
     [['Fortsetzen', () => { paused = false; }], ['Einstellungen', () => { paused = 'settings'; }], ['Hauptmenü (Run beenden)', () => { reset(); }]]
@@ -4029,7 +4045,7 @@ function drawPreview(it, cx, by, ph){
     const c = CL.find(k => k.name === it.cls), sc = Math.round(Math.min(0.9, (ph - 18) / 118) * 100) / 100;
     drawSpr(it.draw || c.draw, cx, by - 8, sc, false, { tint: it.draw ? undefined : it.tint, ph: 0 });
   } else if (it.cat === 'Effekte') {
-    ctx.save(); ctx.translate(cx - 12, my); ctx.rotate(-0.4); ctx.scale(1.5, 1.5); ctx.drawImage(fireSprite(it.col), -40, -36); ctx.restore();
+    ctx.save(); ctx.translate(cx - 12, my); ctx.rotate(-0.4); ctx.scale(1.5, 1.5); ctx.drawImage(fireSprite(it.col), -40, -36, 72, 72); ctx.restore();
     ctx.beginPath(); ctx.moveTo(cx + 18, my - 30); ctx.lineTo(cx + 30, my - 10); ctx.lineTo(cx + 20, my); ctx.lineTo(cx + 34, my + 26);
     ctx.lineJoin = 'round'; ctx.lineWidth = 7; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = it.col; ctx.stroke();
   } else if (it.cat === 'Spuren') {
@@ -4384,11 +4400,11 @@ const OBJBODY = { savanna: savannaBody, peaks: peaksBody };
 function drawIceRidge(grp, cx, cy, ob){
   const L = grp[0], hx = OBJBODY[ob] ? 120 : 0, ox = L.x - 40, oy = L.y - 70 - hx;
   if (!grp.img) {
-    const cvs = document.createElement('canvas'); cvs.width = Math.ceil(L.w + 80); cvs.height = Math.ceil(L.h + 120 + hx);
-    const prev = ctx; ctx = cvs.getContext('2d'); try { (OBJBODY[ob] || iceRidgeBody)(grp, ox, oy, ob || 'ice'); } finally { ctx = prev; }
+    const cvs = hiCanvas(Math.ceil(L.w + 80), Math.ceil(L.h + 120 + hx), sprRes());
+    const prev = ctx; ctx = cvs.getContext('2d'); ctx.scale(cvs._r, cvs._r); try { (OBJBODY[ob] || iceRidgeBody)(grp, ox, oy, ob || 'ice'); } finally { ctx = prev; }
     grp.img = cvs;
   }
-  ctx.drawImage(grp.img, ox - cx, oy - cy);
+  ctx.drawImage(grp.img, ox - cx, oy - cy, grp.img._w, grp.img._h);
   const sd = Math.abs(Math.floor(L.cx * 7 + L.cy * 13)) % 997 + 11, sp = (A * 0.6 + sd * 0.013) % 1;
   if (sp < 0.15 && (!ob || ob === 'ice')) { const b = grp[Math.floor(A * 0.6 + sd) % grp.length], s = Math.sin(sp / 0.15 * Math.PI) * 5, px = b.cx - cx, py = b.cy - cy - b.ry * 0.5; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(px - s, py); ctx.lineTo(px + s, py); ctx.moveTo(px, py - s); ctx.lineTo(px, py + s); ctx.stroke(); }
 }
@@ -4440,11 +4456,11 @@ function iceRidgeBody(grp, cx, cy, ob){
 function drawPool(grp, cx, cy, lava, tide){
   const L = grp[0], ox = L.x - 40, oy = L.y - 40;
   if (!grp.img) {
-    const cvs = document.createElement('canvas'); cvs.width = Math.ceil(L.w + 80); cvs.height = Math.ceil(L.h + 80);
-    const prev = ctx; ctx = cvs.getContext('2d'); try { (lava ? lavaStatic : tide ? tideStatic : swampStatic)(grp, ox, oy, L.v || 0); } finally { ctx = prev; }
+    const cvs = hiCanvas(Math.ceil(L.w + 80), Math.ceil(L.h + 80), sprRes());
+    const prev = ctx; ctx = cvs.getContext('2d'); ctx.scale(cvs._r, cvs._r); try { (lava ? lavaStatic : tide ? tideStatic : swampStatic)(grp, ox, oy, L.v || 0); } finally { ctx = prev; }
     grp.img = cvs;
   }
-  ctx.drawImage(grp.img, ox - cx, oy - cy);
+  ctx.drawImage(grp.img, ox - cx, oy - cy, grp.img._w, grp.img._h);
   (lava ? lavaLive : tide ? tideLive : swampLive)(grp, cx, cy, L.v || 0);
 }
 function tideStatic(grp, cx, cy){
@@ -5391,6 +5407,8 @@ function frame(now){
   // obere Schicht leeren, wenn sie im letzten Bild benutzt wurde
   if (octx && obenAktiv) { octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, DCO.width, DCO.height); }
   obenWar = obenAktiv; obenAktiv = false;
+  // Grundmaßstab für die Schärfe: gezeichnet wird weiter in Spiel-Pixeln, die Fläche hat GR-mal so viele Bildpunkte
+  mainCtx.setTransform(GR, 0, 0, GR, 0, 0); if (octx) octx.setTransform(GR, 0, 0, GR, 0, 0);
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now; A = now / 1000; fpsV = fpsV * 0.95 + 0.05 / Math.max(raw, 0.001);
   update(dt); draw(); drawLootPop(); drawSplash();
   ctx = mainCtx;
@@ -5408,7 +5426,7 @@ function figurenZeigen(sz){
     let im = pool[i];
     if (!im) { im = sz.add.image(0, 0, key).setOrigin(0, 0); pool.push(im); }
     else if (im.texture.key !== key) im.setTexture(key);
-    im.setPosition(f.x * ze, f.y * ze).setScale(ze).setAlpha(f.a).setDepth(1 + i).setVisible(true);
+    im.setPosition(f.x * ze * GR, f.y * ze * GR).setScale(ze * GR / (f.c._r || 1)).setAlpha(f.a).setDepth(1 + i).setVisible(true);
   }
   for (let i = q.length; i < pool.length; i++) if (pool[i].visible) pool[i].setVisible(false);
 }
@@ -5419,7 +5437,7 @@ function notModus(grund){
   if (grund) zeigeFehler('Phaser startet nicht, Spiel läuft im alten Modus weiter. Grund:\n' + grund);
   const sc = DC === cv ? null : cv.getContext('2d');
   if (DC !== cv && !sc) { zeigeFehler('Notmodus nicht möglich (Bildfläche belegt).'); return; }
-  const loop = now => { frame(now); if (sc) { if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } sc.drawImage(DC, 0, 0); } requestAnimationFrame(loop); };
+  const loop = now => { frame(now); if (sc) { if (cv.width !== DC.width || cv.height !== DC.height) { cv.width = DC.width; cv.height = DC.height; } sc.drawImage(DC, 0, 0); } requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
 }
 const fehlerText = e => (e && e.message ? e.message : String(e)) + (e && e.stack ? '\n' + String(e.stack).split('\n').slice(0, 6).join('\n') : '');
@@ -5435,7 +5453,8 @@ if (!PH) {
       this.oben = this.textures.addCanvas('obenbild', DCO);
       this.obenBild = this.add.image(0, 0, 'obenbild').setOrigin(0, 0).setDepth(1e7);
       this.figs = [];
-      PGresize = () => { PG.scale.resize(W, H); this.bild.setSize(W, H); this.anzeige.setSizeToFrame(); this.oben.setSize(W, H); this.obenBild.setSizeToFrame(); };
+      // Phaser arbeitet in echten Bildpunkten (DC.width = W × GR), die Anzeigegröße (CSS) setzt rs() wieder auf W × H
+      PGresize = () => { const w = DC.width, h = DC.height; PG.scale.resize(w, h); this.bild.setSize(w, h); this.anzeige.setSizeToFrame(); this.oben.setSize(w, h); this.obenBild.setSizeToFrame(); };
       EBN = true;
       rs();
     }
@@ -5459,7 +5478,7 @@ if (!PH) {
   try {
     PG = new Phaser.Game({
       // Bei eigener Bildfläche verlangt Phaser eine feste Wahl: WebGL (schnell, Grafikkarte) wenn möglich, sonst Canvas
-      type: (() => { try { return document.createElement('canvas').getContext('webgl') ? Phaser.WEBGL : Phaser.CANVAS; } catch (e) { return Phaser.CANVAS; } })(), canvas: cv, width: W, height: H, backgroundColor: '#0a0405', banner: false,
+      type: (() => { try { return document.createElement('canvas').getContext('webgl') ? Phaser.WEBGL : Phaser.CANVAS; } catch (e) { return Phaser.CANVAS; } })(), canvas: cv, width: DC.width, height: DC.height, backgroundColor: '#0a0405', banner: false,
       scale: { mode: Phaser.Scale.NONE },
       input: { keyboard: false, mouse: false, touch: false, gamepad: false },
       audio: { noAudio: true },
