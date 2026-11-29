@@ -33,7 +33,7 @@ input{-webkit-user-select:text;user-select:text}
   window.zeigeFehler = show;
 })();
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.90.0/phaser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.90.0/phaser.min.js" crossorigin="anonymous"></script>
 <script>
 // ---------- Phaser-Grundgerüst ----------
 // Ist Phaser geladen, zeigt Phaser das Bild an und gibt den Takt vor. Der bisherige Zeichen-Code malt dann auf eine
@@ -5407,10 +5407,17 @@ if (!PH) {
       rs();
     }
     update(){
-      frame(performance.now());
-      this.bild.refresh();
-      if (obenAktiv || obenWar) this.oben.refresh();
-      figurenZeigen(this);
+      // Fehler abfangen, damit das Spiel nicht einfriert und wir die genaue Meldung sehen
+      try { frame(performance.now()); } catch (e) { if (!this.fF) { this.fF = 1; zeigeFehler('Im Spiel: ' + fehlerText(e)); } ctx = mainCtx; }
+      try {
+        this.bild.refresh();
+        if (obenAktiv || obenWar) this.oben.refresh();
+        if (EBN) figurenZeigen(this);
+      } catch (e) {
+        // Phaser-Figuren gehen nicht: zurück zum Zeichnen der Figuren wie früher, Spiel läuft weiter
+        if (EBN) { EBN = false; for (const im of this.figs) im.setVisible(false); zeigeFehler('Phaser-Figuren abgeschaltet, Figuren werden wie früher gezeichnet. Grund:\n' + fehlerText(e)); }
+        else if (!this.fA) { this.fA = 1; zeigeFehler('Anzeige: ' + fehlerText(e)); }
+      }
     }
   }
   // Phasers Startfunktion absichern, damit wir bei einem Absturz die genaue Meldung sehen
