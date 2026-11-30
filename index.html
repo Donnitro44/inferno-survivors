@@ -45,6 +45,7 @@ let PG = null, PGresize = null;
 // Drei Schichten im Phaser-Modus: unten DC (Boden, Mauern, Orbs), Mitte Phaser-Figuren (Held, Gegner), oben DCO (Effekte, Anzeigen, Menüs)
 const DCO = PH ? document.createElement('canvas') : null, octx = DCO && DCO.getContext('2d');
 let EBN = false, FIGQ = null, FIGOUT = null, obenAktiv = false, obenWar = false;
+let LG = null, LGS = [], PFXQ = [], CAMV = null; // Feindlager (aktives / alle im Gebiet) und Phaser-Effekte (Funken, Rauch, Schein)
 function nachOben(ZE){ ctx.restore(); ctx = octx; obenAktiv = true; ctx.save(); ctx.scale(ZE, ZE); }
 let W, H;
 let OX = 0, OY = 0;
@@ -337,6 +338,7 @@ function poolShape(i, j, g, swamp, bl){
   }
 }
 function pushOut(o, rad){
+  lagerPush(o, rad);
   const i0 = Math.floor((o.x - rad) / CH), i1 = Math.floor((o.x + rad) / CH), j0 = Math.floor((o.y - rad) / CH), j1 = Math.floor((o.y + rad) / CH);
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const w of chunkWalls(i, j)) {
     if (w.e) { const [u, v, c, sn] = bLoc(w, o.x, o.y), nz = blobNz(w, Math.atan2(v / w.ry, u / w.rx)), ex = w.rx * nz + rad, ey = w.ry * nz + rad, qx = u / ex, qy = v / ey, q = qx * qx + qy * qy; if (q < 1) { let lu = ex, lv = 0; if (q >= 1e-6) { const kq = 1 / Math.sqrt(q); lu = u * kq; lv = v * kq; } o.x = w.cx + lu * c - lv * sn; o.y = w.cy + lu * sn + lv * c; } continue; }
@@ -351,6 +353,7 @@ function pushOut(o, rad){
   }
 }
 function inWall(x, y, pad){
+  if (lagerWand(x, y, pad)) return true;
   const i0 = Math.floor((x - pad) / CH), i1 = Math.floor((x + pad) / CH), j0 = Math.floor((y - pad) / CH), j1 = Math.floor((y + pad) / CH);
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const w of chunkWalls(i, j)) {
     if (w.e) { const [u, v] = bLoc(w, x, y), nz = blobNz(w, Math.atan2(v / w.ry, u / w.rx)), qx = u / (w.rx * nz + pad), qy = v / (w.ry * nz + pad); if (qx * qx + qy * qy < 1) return true; continue; }
@@ -433,7 +436,7 @@ function reset(){
   E = []; B = []; F = []; t = 0; kills = 0; over = false; spawnT = 0; fireT = 0;
   S = {}; Z = []; N = []; FZ = []; PS = {}; sel = false; menu = 'main'; paused = false; TEST.on = false; testPanel();
   xp = 0; lvl = 1; pend = 0; choice = null; O = []; T = []; shake = 0;
-  EB = []; TG = []; EZ = []; waveT = 150; RS = { bk: {}, lh: 0, nh: 0, leg: 0 }; LOOT = []; LOOTMSG = null; LOOTPOP = null; SACQ = []; TRL = []; RES = null; gapT = 0; gapCd = 15; DU = [];
+  LG = null; LGS = []; EB = []; TG = []; EZ = []; waveT = 150; RS = { bk: {}, lh: 0, nh: 0, leg: 0 }; LOOT = []; LOOTMSG = null; LOOTPOP = null; SACQ = []; TRL = []; RES = null; gapT = 0; gapCd = 15; DU = [];
   OB = { n: 1, total: 3, done: 0, ph: 'gates', nextT: 40, ct: 0, gs: false, msg: 0, txt: '', tt: 0 }; vic = false;
   FX = { hs: 0, sm: 0, zp: 0, fl: 0, bn: 0 }; DBS = []; DEB = []; CHS = []; TOR = []; QK = []; MN = []; HO = []; GU = []; DL = []; DS = {}; MI = []; CP = []; SL = []; GFX = []; SPL = []; bossT = 40 + Math.random() * 15; bossMsg = 0;
 }
@@ -459,11 +462,11 @@ function hurt(e, d, sx, sy){
   if (e.hp <= 0) return;
   const crit = Math.random() < (P.crit || 0.15); if (crit) d *= 2; if (crit && P.gx && P.gx.critboom && !P.cbF && Math.random() < 0.3) { P.cbF = true; N.push({ x: e.x, y: e.y, max: 64, r: 8, r0: 8, life: 0.25, c: '#ffd24a' }); for (const o of near(e.x, e.y, 74)) if (o !== e && o.hp > 0 && !o.gate) hurt(o, d * 0.4, e.x, e.y); P.cbF = false; } sfx(crit ? 'crit' : 'hit'); d *= P.dm || 1; if (e.frz > 0) d *= 1.3; if (P.blood) d *= 1 + 0.6 * (1 - Math.max(0, P.hp) / P.max); if (P.wolfT > 0) d *= 1.35;
   e.hp -= d; e.fl = 0.1;
-  if (sx !== undefined) { const a = Math.atan2(e.y - sy, e.x - sx); const kb = e.gate ? 0 : e.boss ? 2 : 14; e.x += Math.cos(a) * kb; e.y += Math.sin(a) * kb; pushOut(e, 12); }
+  if (sx !== undefined) { const a = Math.atan2(e.y - sy, e.x - sx); const kb = e.gate ? 0 : (e.boss || e.capt) ? 2 : 14; e.x += Math.cos(a) * kb; e.y += Math.sin(a) * kb; pushOut(e, 12); }
   T.push({ x: e.x, y: e.y - 78, v: Math.round(d * 10), c: crit, life: 0.7 }); if (T.length > 40) T.shift();
   for (let i = 0; i < (F.length < 300 ? 3 : 0); i++) { const a = Math.random() * 6.283, s = 60 + Math.random() * 80; F.push({ x: e.x, y: e.y - 30, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.25 }); }
   if (e.hp <= 0) {
-    if (e.gate) gateClosed(e); else { kills++; dropOrb(e); if (e.frz > 0) shatter(e); onKill(e); sfx('kill'); if (e.boss) { bossDeath(e); RS.bk[e.boss] = (RS.bk[e.boss] || 0) + 1; if (e.boss === 'lord' && DI === 3) RS.lordHell = true; } }
+    if (e.gate) gateClosed(e); else { kills++; dropOrb(e); if (e.frz > 0) shatter(e); onKill(e); sfx('kill'); if (e.capt) lagerErobert(e); if (e.boss) { bossDeath(e); RS.bk[e.boss] = (RS.bk[e.boss] || 0) + 1; if (e.boss === 'lord' && DI === 3) RS.lordHell = true; } }
     for (let i = 0; i < (F.length < 300 ? 12 : 2); i++) { const a = Math.random() * 6.283, s = 40 + Math.random() * 90; F.push({ x: e.x, y: e.y - 26, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5, col: killCol() }); }
   }
 }
@@ -2786,7 +2789,7 @@ function testPanel(){
   for (const k in PV) h += row(PV[k].name + ' \u00b7 ' + (PS[k] || 0) + '/5', '<button data-a="pv:' + k + '"' + ((PS[k] || 0) >= 5 ? ' disabled' : '') + '>+1</button>');
   h += '<h4>Gegner</h4><div class="g"><button data-a="horde">Horde (50)</button><button data-a="wave">Elite-Welle</button><button data-a="gate">H\u00f6llentor</button><button data-a="guard">Torw\u00e4chter</button><button data-a="clear">Alle entfernen</button></div>';
   h += row('<select data-k="boss">' + opt(Object.keys(BT).map(k => [k, BT[k].name]), TEST.boss || CIRC[OB.n - 1].b[0]) + '</select>', '<button data-a="boss">Boss rufen</button>');
-  h += '<h4>Held</h4><div class="g"><button data-a="lvl">Levelup-Karte</button><button data-a="heal">Voll heilen</button><button data-a="hearts">Heilorbs</button><button data-a="chest">H\u00f6llentruhe</button><button data-a="loot0">Gegenstand</button><button data-a="loot3">Set-Gegenstand</button><button data-a="loot4">Einzigartig</button><button data-a="restart">Neustart</button></div>';
+  h += '<h4>Held</h4><div class="g"><button data-a="lvl">Levelup-Karte</button><button data-a="heal">Voll heilen</button><button data-a="hearts">Heilorbs</button><button data-a="chest">H\u00f6llentruhe</button><button data-a="lager">Feindlager</button><button data-a="loot0">Gegenstand</button><button data-a="loot3">Set-Gegenstand</button><button data-a="loot4">Einzigartig</button><button data-a="restart">Neustart</button></div>';
   tp.innerHTML = h;
 }
 function setSkillLvl(k, L){
@@ -2827,6 +2830,7 @@ function testAct(el, ev){
     else if (a === 'heal') P.hp = P.max;
     else if (a === 'hearts') { for (let i = 0; i < 3; i++) HO.push({ x: P.x + 90 + i * 45, y: P.y + 60, life: 25 }); }
     else if (a === 'chest') CHS.push({ x: P.x + 130, y: P.y, open: false });
+    else if (a === 'lager') { if (WORLD !== 'over') { OB.msg = 2; OB.txt = 'Feindlager gibt es nur in der Oberwelt'; } else if (LG) { OB.msg = 2; OB.txt = 'Es steht schon ein Lager'; } else if (OB.ph === 'gates') spawnCamp(); }
     else if (a === 'loot0' || a === 'loot3' || a === 'loot4') dropLoot(P.x + 120, P.y + 20, genItem(a === 'loot0' ? rollRarity(P.mf || 0) : +a[4], itemLevel()));
     else if (a === 'restart') { testRestart(CL.indexOf(cls)); return; }
   }
@@ -2834,7 +2838,7 @@ function testAct(el, ev){
 }
 
 function startGame(i){
-  cls = CL[i]; sel = false; joy = null; OB.total = [2, 3, 4, 5][DI]; OB.si = 0; OB.ns = campLen(); OB.n = CAMP[WORLD].list[0]; OB.route = [OB.n]; OB.pt2 = null; OB.nextN = 0; LAKEMODE = lakeMode(OB.n); queueWarm(OB.n);
+  cls = CL[i]; sel = false; joy = null; OB.total = WORLD === 'over' ? [1, 2, 2, 3][DI] : [2, 3, 4, 5][DI]; OB.si = 0; OB.ns = campLen(); OB.n = CAMP[WORLD].list[0]; OB.route = [OB.n]; OB.pt2 = null; OB.nextN = 0; LAKEMODE = lakeMode(OB.n); queueWarm(OB.n);
   P.max = P.hp = cls.hp; P.sp = cls.sp; if (cls.init) cls.init(P);
   for (const k in SK) delete SK[k];
   for (const k in cls.sk) SK[k] = Object.assign({ ups: U[cls.sk[k].m] }, cls.sk[k]);
@@ -4979,40 +4983,310 @@ function trollHort(x, y, t){
   ell(x - 46, y + 8, 10, 3.5, '#3a2a1a', 2); poly([[x - 53, y + 6], [x - 46, y - 10 - f * 3], [x - 39, y + 6]], '#ff7a1a', 2);
 }
 const CAMPS = { 6: { draw: warCamp, name: 'Kriegslager' }, 7: { draw: cursedObelisk, name: 'Verfluchter Obelisk' }, 8: { draw: trollHort, name: 'Trollhort' }, 9: { draw: witchHut, name: 'Hexenh\u00fctte', art: 'Eine' }, 10: { draw: gnollTotem, name: 'Gnoll-Totem' }, 11: { draw: smugglerNest, name: 'Schmugglernest' }, 12: { draw: banditHideout, name: 'Banditenversteck' } };
+// ---------- Oberwelt: Feindlager zum Stürmen ----------
+// Ablauf: Lager entdeckt → beim Näherkommen Alarm → Zelte (aus ihnen kommen Gegner) zerstören → Lagerhauptmann besiegen
+// → Lager erobert, Kriegskasse (Truhe). Palisade mit 3 Toren (fest, man rutscht am Zaun entlang zum nächsten Tor).
+// Aussehen je Gebiet über LSTY. Funken, Rauch und Feuerschein macht Phaser (PFXQ → phaserFx), der Rest ist Comic-Zeichnung.
+const LSTY = {
+  6: { c: '#8a6a3a', d: '#5e4626', s: '#c4261a', b: '#c4261a', top: 'flag', z: 'Kriegszelt' },
+  7: { c: '#e0c48a', d: '#a8844e', s: '#2f8a7a', b: '#2f8a7a', top: 'flag', z: 'Wüstenzelt' },
+  8: { c: '#7a6a5a', d: '#4e4236', s: '#d8dce0', b: '#3a6ab0', top: 'skull', z: 'Fellzelt' },
+  9: { c: '#3e4a2e', d: '#262e1c', s: '#7a3a9a', b: '#9a4aff', top: 'skull', z: 'Hexenzelt' },
+  10: { c: '#c8a060', d: '#8a6a3a', s: '#5a2a1a', b: '#d8a020', top: 'skull', z: 'Gnollzelt' },
+  11: { c: '#d8d0bc', d: '#9a927e', s: '#2a4a7a', b: '#1e1a1e', top: 'flag', z: 'Schmugglerzelt' },
+  12: { c: '#6a3a3a', d: '#42222a', s: '#c8a46a', b: '#7a1a1a', top: 'flag', z: 'Banditenzelt' }
+};
+const lsty = n => LSTY[n] || LSTY[6];
+const CAPN = ['Grimbart', 'Rotzahn', 'Knochenbrecher', 'Schädelspalter', 'Eisenfaust', 'Narbengesicht', 'Blutauge', 'Krummhorn'];
+let LGN = 0;
+// Holzstange mit dicker Umrisslinie
+function stick(x1, y1, x2, y2, w, col){ ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineCap = 'round'; ctx.lineWidth = w + 3.5; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.stroke(); }
+// Figuren-Zeichnungen (werden wie Gegner einmal pro Bildchen zwischengespeichert, Name = Speicher-Schlüssel)
+const LFN = {};
+const tentFn = n => LFN['zelt' + n] || (LFN['zelt' + n] = { ['zelt' + n]: (x, y, t) => drawZelt(x, y, t, lsty(n)) }['zelt' + n]);
+const postFn = (n, v) => { const k = 'pfosten' + n + (v ? 'v' : ''); return LFN[k] || (LFN[k] = { [k]: (x, y, t) => drawTorpfosten(x, y, t, lsty(n), v) }[k]); };
+const bannerFn = (n, v) => { const k = 'banner' + n + (v ? 'v' : ''); return LFN[k] || (LFN[k] = { [k]: (x, y, t) => drawBanner(x, y, t, lsty(n), v) }[k]); };
+function drawZelt(x, y, t, S){
+  const f = Math.sin(t * 4);
+  shadow(x, y + 2, 74);
+  // Spannseile mit Heringen
+  for (const sg of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x + sg * 44, y - 40); ctx.lineTo(x + sg * 86, y + 4); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke(); stick(x + sg * 86, y + 6, x + sg * 84, y - 4, 2.5, '#6a4a2a'); }
+  // Zeltplane
+  poly([[x - 68, y], [x - 8, y - 106], [x + 8, y - 106], [x + 68, y]], S.c, 4);
+  ctx.beginPath(); ctx.moveTo(x + 8, y - 106); ctx.lineTo(x + 68, y); ctx.lineTo(x + 30, y); ctx.closePath(); ctx.fillStyle = 'rgba(0,0,0,.24)'; ctx.fill();
+  ctx.lineCap = 'round'; ctx.lineWidth = 6; ctx.strokeStyle = S.s; ctx.beginPath(); ctx.moveTo(x - 50, y - 4); ctx.lineTo(x - 7, y - 80); ctx.moveTo(x + 50, y - 4); ctx.lineTo(x + 7, y - 80); ctx.stroke();
+  // Flicken mit Naht
+  poly([[x - 52, y - 30], [x - 36, y - 34], [x - 38, y - 18], [x - 54, y - 16]], S.d, 2);
+  ctx.setLineDash([3, 3]); ctx.lineWidth = 1.2; ctx.strokeStyle = '#efe0c0'; ctx.beginPath(); ctx.moveTo(x - 50, y - 29); ctx.lineTo(x - 39, y - 31); ctx.stroke(); ctx.setLineDash([]);
+  // Eingang: dunkel, darin glühende Augen (hier kommen die Gegner heraus)
+  poly([[x - 28, y], [x, y - 64], [x + 28, y]], '#140c10', 3);
+  const blink = f > 0.85 ? 0.3 : 1; ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.ellipse(x - 7, y - 22, 3, 2.4 * blink, 0, 0, 6.283); ctx.ellipse(x + 7, y - 22, 3, 2.4 * blink, 0, 0, 6.283); ctx.fill();
+  ctx.fillStyle = 'rgba(255,90,30,.35)'; ctx.beginPath(); ctx.ellipse(x, y - 4, 16, 5, 0, 0, 6.283); ctx.fill();
+  poly([[x - 28, y], [x, y - 64], [x - 16, y - 6]], S.d, 2.5); poly([[x + 28, y], [x, y - 64], [x + 12, y - 4]], S.d, 2.5);
+  // Zeltstangen und Spitze
+  stick(x - 4, y - 104, x + 16, y - 132, 4, '#7a5434'); stick(x + 4, y - 104, x - 16, y - 132, 4, '#7a5434');
+  if (S.top === 'skull') {
+    ell(x, y - 128, 9, 8, '#efe8d6', 2.5); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x - 3.5, y - 129, 2.2, 0, 6.283); ctx.arc(x + 3.5, y - 129, 2.2, 0, 6.283); ctx.fill();
+    for (const sg of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x + sg * 7, y - 133); ctx.quadraticCurveTo(x + sg * 18, y - 136, x + sg * 17, y - 146); ctx.lineWidth = 3.5; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = 1.8; ctx.strokeStyle = '#e8dcc0'; ctx.stroke(); }
+  } else {
+    stick(x + 16, y - 132, x + 18, y - 150, 2.5, '#7a5434');
+    ctx.beginPath(); ctx.moveTo(x + 18, y - 150); ctx.quadraticCurveTo(x + 30, y - 148 + f * 3, x + 42, y - 146 + f * 5); ctx.lineTo(x + 18, y - 138); ctx.closePath(); ctx.fillStyle = S.b; ctx.fill(); ol(2.5);
+  }
+}
+function drawTorpfosten(x, y, t, S, v){
+  shadow(x, y + 2, 18);
+  if (v) { poly([[x - 11, y], [x - 11, y - 34], [x - 4, y - 40], [x + 1, y - 32], [x + 6, y - 42], [x + 11, y - 34], [x + 11, y]], '#2e221c', 3.5); ctx.fillStyle = '#ff6a1a'; ctx.beginPath(); ctx.arc(x - 3, y - 34, 2, 0, 6.283); ctx.arc(x + 5, y - 37, 1.6, 0, 6.283); ctx.fill(); return; }
+  poly([[x - 12, y], [x - 12, y - 84], [x, y - 98], [x + 12, y - 84], [x + 12, y]], '#7a5434', 4);
+  ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(x + 3, y - 84, 8, 84);
+  ctx.fillStyle = '#3a2a1a'; ctx.fillRect(x - 12, y - 64, 24, 5); ctx.fillRect(x - 12, y - 24, 24, 5);
+  poly([[x - 9, y - 58], [x + 9, y - 58], [x + 7 + Math.sin(t * 4) * 2, y - 30], [x, y - 36], [x - 7 + Math.sin(t * 4) * 2, y - 30]], S.b, 2.5);
+  if (S.top === 'skull') { ell(x, y - 74, 7, 6.5, '#efe8d6', 2.2); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x - 2.6, y - 75, 1.8, 0, 6.283); ctx.arc(x + 2.6, y - 75, 1.8, 0, 6.283); ctx.fill(); }
+  // Fackel
+  stick(x + 8, y - 70, x + 18, y - 86, 3.5, '#5a3a24'); rr(x + 13, y - 94, 10, 9, 2); ctx.fillStyle = '#3a2a1a'; ctx.fill(); ol(2);
+  const f = Math.sin(t * 4), g = Math.sin(t * 8 + 1);
+  poly([[x + 11, y - 94], [x + 14 + g * 2, y - 106], [x + 18, y - 100], [x + 20 + f * 2, y - 114], [x + 25, y - 94]], '#ff7a1a', 2.2);
+  poly([[x + 15, y - 95], [x + 18 + f, y - 104], [x + 21, y - 95]], '#ffe08a', 1);
+}
+function drawBanner(x, y, t, S, v){
+  const f = Math.sin(t * 4), g = Math.sin(t * 4 + 1.2);
+  shadow(x, y + 2, 26);
+  for (let i = 0; i < 4; i++) ell(x - 14 + i * 9, y - 2 - (i % 2) * 4, 9, 7, i % 2 ? '#7a7470' : '#8e8884', 2.5);
+  if (v) {
+    // Gestürzt: abgebrochene Stange, verkohltes Tuch am Boden
+    stick(x, y - 4, x + 4, y - 60, 6, '#2e221c'); stick(x + 6, y - 2, x + 58, y - 22, 5, '#3a2a20');
+    poly([[x + 20, y - 8], [x + 52, y - 20], [x + 56, y - 6], [x + 44, y + 2], [x + 30, y - 2]], '#2a1a1a', 2.5);
+    ctx.fillStyle = '#ff6a1a'; ctx.beginPath(); ctx.arc(x + 4, y - 60, 2.2, 0, 6.283); ctx.arc(x + 44, y - 12, 1.8, 0, 6.283); ctx.fill(); return;
+  }
+  stick(x, y - 4, x, y - 156, 6, '#7a5434'); stick(x - 6, y - 142, x + 56, y - 142, 4, '#6a4a2a');
+  poly([[x - 4, y - 156], [x, y - 172], [x + 4, y - 156]], '#cfd6e0', 2.5);
+  ctx.beginPath(); ctx.moveTo(x + 2, y - 140); ctx.lineTo(x + 54, y - 140); ctx.lineTo(x + 54 + f * 3, y - 76); ctx.lineTo(x + 40 + g * 2, y - 86); ctx.lineTo(x + 28 + f * 2, y - 74); ctx.lineTo(x + 16 + g * 2, y - 86); ctx.lineTo(x + 2 + f * 3, y - 76); ctx.closePath();
+  ctx.fillStyle = S.b; ctx.fill(); ol(3.5);
+  ctx.lineWidth = 3; ctx.strokeStyle = S.s === S.b ? '#ffd24a' : S.s; ctx.beginPath(); ctx.moveTo(x + 6, y - 134); ctx.lineTo(x + 50, y - 134); ctx.stroke();
+  // Wappen: Schädel mit gekreuzten Knochen
+  const ex = x + 28 + f, ey = y - 112;
+  for (const sg of [-1, 1]) stick(ex - 12 * sg, ey - 4, ex + 12 * sg, ey + 14, 2.5, '#efe8d6');
+  ell(ex, ey, 10, 9, '#efe8d6', 2.5); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(ex - 3.8, ey - 1, 2.6, 0, 6.283); ctx.arc(ex + 3.8, ey - 1, 2.6, 0, 6.283); ctx.fill(); ctx.fillRect(ex - 3, ey + 5, 6, 2);
+}
+// Palisadenpfahl (am Boden gezeichnet), nach der Eroberung verkohlter Stumpf
+function pfahl(x, y, h, col, v){
+  if (v) { poly([[x - 8, y], [x - 8, y - h], [x - 3, y - h - 5], [x + 1, y - h + 2], [x + 5, y - h - 4], [x + 8, y - h], [x + 8, y]], col, 3); return; }
+  poly([[x - 8, y], [x - 8, y - h], [x, y - h - 11], [x + 8, y - h], [x + 8, y]], col, 3);
+  ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(x + 2, y - h, 5, h); ctx.fillStyle = '#3e2c1a'; ctx.fillRect(x - 8, y - h * 0.62, 16, 4);
+}
+function zeltRuine(x, y, t, S){
+  ctx.beginPath(); ctx.ellipse(x, y, 60, 18, 0, 0, 6.283); ctx.fillStyle = 'rgba(28,20,18,.75)'; ctx.fill();
+  poly([[x - 40, y - 2], [x - 22, y - 12], [x - 10, y - 4], [x - 26, y + 6]], S.d, 2); poly([[x + 14, y + 2], [x + 34, y - 8], [x + 44, y + 4]], S.d, 2);
+  stick(x - 40, y + 2, x + 4, y - 34, 6, '#2e221c'); stick(x + 38, y + 4, x - 2, y - 30, 6, '#2e221c'); stick(x - 22, y + 8, x + 30, y - 2, 5, '#3a2a20');
+  if (t > 0) { ctx.fillStyle = '#ff6a1a'; for (let i = 0; i < 5; i++) { ctx.globalAlpha = 0.5 + 0.5 * Math.sin(A * 5 + i * 1.7); ctx.beginPath(); ctx.arc(x - 30 + i * 15, y - 2 + (i % 2) * 5, 2.2, 0, 6.283); ctx.fill(); } ctx.globalAlpha = 1; }
+}
+function lagerFeuer(x, y, L){
+  ctx.beginPath(); ctx.ellipse(x, y + 4, 34, 13, 0, 0, 6.283); ctx.fillStyle = '#2a2220'; ctx.fill();
+  for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; ell(x + Math.cos(a) * 36, y + 4 + Math.sin(a) * 14, 8, 6, i % 2 ? '#7a7470' : '#8e8884', 2.5); }
+  stick(x - 22, y + 8, x + 18, y - 4, 7, '#5a3a24'); stick(x + 22, y + 8, x - 16, y - 4, 7, '#6a4a2a');
+  if (!L.done) {
+    const f = Math.sin(A * 11), g = Math.sin(A * 7 + 1);
+    if (!PG) { const gr = ctx.createRadialGradient(x, y - 14, 4, x, y - 14, 120); gr.addColorStop(0, 'rgba(255,150,50,.35)'); gr.addColorStop(1, 'rgba(255,150,50,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y - 14, 120, 0, 6.283); ctx.fill(); }
+    poly([[x - 20, y + 2], [x - 12, y - 30 - f * 5], [x - 3, y - 14], [x + 5, y - 46 - g * 6], [x + 13, y - 16], [x + 19, y - 34 + f * 4], [x + 22, y + 2]], '#ff7a1a', 3);
+    poly([[x - 11, y + 2], [x - 3, y - 20 - g * 4], [x + 4, y - 10], [x + 8, y - 28 - f * 4], [x + 13, y + 2]], '#ffd24a', 2);
+  } else { ctx.fillStyle = '#ff5a1a'; for (let i = 0; i < 4; i++) { ctx.globalAlpha = 0.5 + 0.5 * Math.sin(A * 4 + i * 2); ctx.beginPath(); ctx.arc(x - 12 + i * 8, y + 2 - (i % 2) * 3, 2.4, 0, 6.283); ctx.fill(); } ctx.globalAlpha = 1; }
+  // Sitzstämme
+  for (const [lx, ly] of [[x - 82, y + 26], [x + 84, y + 20]]) { rr(lx - 28, ly - 9, 56, 18, 8); ctx.fillStyle = '#6a4a2a'; ctx.fill(); ol(3); ell(lx + 28, ly, 6, 9, '#b8935a', 2.2); }
+}
+// Untere Schicht: Platz, Wege, Feuerstelle, Ruinen, Palisade. Meldet außerdem die Phaser-Effekte an.
+function drawLagerBoden(cx, cy, ZE){
+  CAMV = { cx, cy, ze: ZE };
+  for (const L of LGS) {
+    const sx = L.x - cx, sy = L.y - cy, R = L.R;
+    if (sx < -R - 160 || sx > W + R + 160 || sy < -R - 200 || sy > H + R + 160) continue;
+    const g = ctx.createRadialGradient(sx, sy, R * 0.2, sx, sy, R + 50); g.addColorStop(0, 'rgba(66,46,28,.5)'); g.addColorStop(0.8, 'rgba(66,46,28,.3)'); g.addColorStop(1, 'rgba(66,46,28,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, R + 50, 0, 6.283); ctx.fill();
+    ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(100,74,46,.3)'; ctx.lineWidth = 52; ctx.beginPath();
+    for (const a of L.gates) { ctx.moveTo(sx + Math.cos(a) * 60, sy + Math.sin(a) * 60); ctx.lineTo(sx + Math.cos(a) * (R + 70), sy + Math.sin(a) * (R + 70)); } ctx.stroke();
+    lagerFeuer(sx, sy, L);
+    for (const r of L.ruins) zeltRuine(r.x - cx, r.y - cy, r.t, L.S);
+    // Schatten der Palisade, danach die Pfähle (von hinten nach vorne)
+    ctx.lineWidth = 16; ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineCap = 'butt';
+    const gs = L.gates.map(a => (a % 6.283 + 6.283) % 6.283).sort((p, q) => p - q);
+    for (let i = 0; i < gs.length; i++) { const a0 = gs[i] + L.gw, a1 = (i + 1 < gs.length ? gs[i + 1] : gs[0] + 6.283) - L.gw; ctx.beginPath(); ctx.ellipse(sx + 3, sy + 4, R, R, 0, a0, a1); ctx.stroke(); }
+    for (const s of L.stakes) { const x = s.x - cx, y = s.y - cy; if (x < -20 || x > W + 20 || y < -10 || y > H + 70) continue; pfahl(x, y, L.done ? s.h * 0.45 : s.h, L.done ? '#2e221c' : s.c, L.done); }
+    // Phaser: Lagerfeuer, Fackeln, brennende Ruinen, brennende Palisade nach der Eroberung
+    if (!L.done) { PFXQ.push({ id: L.id + 'f', k: 'feuer', x: L.x, y: L.y - 10 }); L.figs.forEach((q, i) => { if (q.torch) PFXQ.push({ id: L.id + 't' + i, k: 'fackel', x: q.x + 18, y: q.y - 104 }); }); }
+    else PFXQ.push({ id: L.id + 'r', k: 'rauch', x: L.x, y: L.y - 6 });
+    L.ruins.forEach((r, i) => { if (r.t > 0) PFXQ.push({ id: L.id + 'z' + i, k: 'brand', x: r.x, y: r.y - 10 }); });
+    if (L.done && L.burn > 0) for (let i = 0; i < 6; i++) { const s = L.stakes[Math.floor(i / 6 * L.stakes.length)]; if (s) PFXQ.push({ id: L.id + 'p' + i, k: 'brand', x: s.x, y: s.y - 16 }); }
+  }
+}
+// Hohe Teile (Banner, Torpfosten) als Figuren, damit sie richtig vor oder hinter dem Helden stehen
+function lagerFigs(D, cx, cy){
+  for (const L of LGS) for (const q of L.figs) {
+    const x = q.x - cx, y = q.y - cy; if (x < -100 || x > W + 100 || y < -40 || y > H + 200) continue;
+    q.fn = q.banner ? bannerFn(L.n, L.done) : postFn(L.n, L.done); D.push({ y: q.y, dk: q });
+  }
+}
+// Palisade als Hindernis: nur außerhalb der Tore, nur solange das Lager steht. Wer dagegen läuft, rutscht Richtung Tor.
+function lagerTor(L, a){ let b = 9; for (const g of L.gates) { const da = Math.atan2(Math.sin(g - a), Math.cos(g - a)); if (Math.abs(da) < Math.abs(b)) b = da; } return b; }
+function lagerPush(o, rad){
+  const L = LG; if (!L || L.done) return;
+  const dx = o.x - L.x, dy = o.y - L.y, d = Math.hypot(dx, dy) || 1, gap = d - L.R;
+  if (Math.abs(gap) >= rad + 12) return;
+  const b = lagerTor(L, Math.atan2(dy, dx)); if (Math.abs(b) * L.R < 64 - rad) return;
+  const nr = L.R + (gap > 0 ? 1 : -1) * (rad + 12), tq = Math.sign(b) * 1.6;
+  o.x = L.x + dx / d * nr - dy / d * tq; o.y = L.y + dy / d * nr + dx / d * tq;
+}
+function lagerWand(x, y, pad){
+  const L = LG; if (!L || L.done) return false;
+  const dx = x - L.x, dy = y - L.y, d = Math.hypot(dx, dy);
+  return Math.abs(d - L.R) < pad + 12 && Math.abs(lagerTor(L, Math.atan2(dy, dx))) * L.R >= 64 - pad;
+}
+function lagerFrei(x, y, R){
+  if (inWall(x, y, 60)) return false;
+  for (const f of [0.35, 0.7, 1, 1.12]) for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + f; if (inWall(x + Math.cos(a) * R * f, y + Math.sin(a) * R * f, 40)) return false; }
+  for (const L of LGS) if (Math.hypot(L.x - x, L.y - y) < L.R + R + 200) return false;
+  return true;
+}
+function mkLager(x, y, R, cd){
+  const n = OB.n, S = lsty(n), g0 = Math.atan2(P.y - y, P.x - x), gates = [g0, g0 + 2.094, g0 - 2.094], gw = 64 / R;
+  const L = { id: 'L' + (++LGN), x, y, R, n, S, gates, gw, alarm: false, ph: 'zelte', done: false, burn: 0, ruins: [], stakes: [], figs: [], tents: [], capt: null, nm: cd.name };
+  const nS = Math.round(6.283 * R / 15);
+  for (let i = 0; i < nS; i++) { const a = i / nS * 6.283; if (Math.abs(lagerTor(L, a)) < gw) continue; L.stakes.push({ x: x + Math.cos(a) * R, y: y + Math.sin(a) * R, h: 40 + ((i * 7) % 5) * 3, c: i % 3 ? '#8a6038' : '#7a5430' }); }
+  L.stakes.sort((p, q) => p.y - q.y);
+  for (const g of gates) for (const sg of [-1, 1]) { const a = g + sg * (gw + 0.03); L.figs.push({ x: x + Math.cos(a) * R, y: y + Math.sin(a) * R, ph: 0, torch: true }); }
+  L.figs.push({ x: x - 72, y: y - 36, ph: 0, banner: true });
+  const nt = [3, 3, 4, 4][DI], hp = 170 * hpMul();
+  for (let i = 0; i < nt; i++) {
+    const a = g0 + Math.PI / nt * (2 * i + 1), tx = x + Math.cos(a) * R * 0.6, ty = y + Math.sin(a) * R * 0.6;
+    const e = { x: tx, y: ty, ax: tx, ay: ty, gate: true, camp: true, tent: true, lg: L, k: 0, draw: tentFn(n), nm: S.z, hp, mhp: hp, sc: 1, sp: 0, dmg: 0, hr: 60, seal: 0, spT: 1 + i * 0.8, fl: 0, ph: 0 };
+    E.push(e); L.tents.push(e);
+  }
+  return L;
+}
 function spawnCamp(){
   const cd = CAMPS[OB.n] || CAMPS[6];
-  for (let k = 0; k < 16; k++) {
-    const lg = OB.lg, base = lg ? Math.atan2(P.y - lg.y, P.x - lg.x) : Math.random() * 6.283;
-    const a = lg ? base + (Math.random() - 0.5) * 2.1 : base, d = 800 + Math.random() * 300, x = P.x + Math.cos(a) * d, y = P.y + Math.sin(a) * d;
-    if (inWall(x, y, 220)) continue;
-    if (lg && k < 12 && Math.hypot(x - lg.x, y - lg.y) < 1300) continue;
-    const hp = 260 * hpMul();
-    E.push({ x, y, ax: x, ay: y, gate: true, camp: true, k: 0, draw: cd.draw, nm: cd.name, hp, mhp: hp, sc: 1, sp: 0, dmg: 0, hr: 56, seal: 0, spT: 1, fl: 0, ph: 0 });
+  for (let k = 0; k < 30; k++) {
+    const R = k < 18 ? 360 : 300, lg = OB.lg, base = lg ? Math.atan2(P.y - lg.y, P.x - lg.x) : Math.random() * 6.283;
+    const a = lg ? base + (Math.random() - 0.5) * 2.1 : base, d = R + 620 + Math.random() * 300, x = P.x + Math.cos(a) * d, y = P.y + Math.sin(a) * d;
+    if (lg && k < 20 && Math.hypot(x - lg.x, y - lg.y) < 1300 + R) continue;
+    if (!lagerFrei(x, y, R)) continue;
+    LG = mkLager(x, y, R, cd); LGS.push(LG);
     OB.msg = 2.5; OB.txt = (cd.art || 'Ein') + ' ' + cd.name + ' wurde entdeckt!'; sfx('wave'); return true;
   }
   return false;
 }
-function campAI(e, dt){
-  e.x = e.ax; e.y = e.ay;
-  const d = Math.hypot(P.x - e.x, P.y - e.y);
-  if (!e.alarm && d < 520) {
-    e.alarm = true; OB.msg = 2.5; OB.txt = 'Alarm! Das Lager verteidigt sich!'; sfx('wave'); shake = Math.max(shake, 5);
-    N.push({ x: e.x, y: e.y, max: 260, r: 30, r0: 30, life: 0.5, c: '#ff7a3a' });
-    for (let i = 0; i < 10; i++) { const a = Math.random() * 6.283, r = 70 + Math.random() * 90, x = e.x + Math.cos(a) * r, y = e.y + Math.sin(a) * r; if (!inWall(x, y, 20) && E.length < 600) { const m = mkMob(x, y, i < 3); if (i === 0) { m.elite = true; m.nm = 'Elite-' + m.nm; m.tint = '#ffd24a'; m.hp *= 4; m.sc *= 1.25; } E.push(m); } }
-  }
-  if (!e.alarm || d > 750) return;
-  e.spT -= dt;
-  if (e.spT <= 0) { e.spT = [3.0, 2.6, 2.2, 2.0][DI]; for (let i = 0; i < (teff() < 180 ? 2 : 3); i++) { const a = Math.random() * 6.283, r = 70 + Math.random() * 90, x = e.x + Math.cos(a) * r, y = e.y + Math.sin(a) * r; if (!inWall(x, y, 20) && E.length < 600) E.push(mkMob(x, y, Math.random() < 0.3)); } }
+function lagerAlarm(L){
+  L.alarm = true; OB.msg = 2.5; OB.txt = 'Alarm! Das Lager verteidigt sich!'; sfx('wave'); shake = Math.max(shake, 5);
+  N.push({ x: L.x, y: L.y, max: L.R, r: 30, r0: 30, life: 0.5, c: '#ff7a3a' });
+  for (let i = 0; i < 8; i++) { const a = Math.random() * 6.283, r = 70 + Math.random() * L.R * 0.45, x = L.x + Math.cos(a) * r, y = L.y + Math.sin(a) * r; if (!inWall(x, y, 20) && E.length < 600) { const m = mkMob(x, y, i < 3); if (i === 0) { m.elite = true; m.nm = 'Elite-' + m.nm; m.tint = '#ffd24a'; m.hp *= 4; m.sc *= 1.25; } E.push(m); } }
 }
+// Zelt: steht fest, schickt nach dem Alarm regelmäßig Gegner aus dem Eingang
+function campAI(e, dt){
+  e.x = e.ax; e.y = e.ay; const L = e.lg; if (!L) return;
+  if (!L.alarm && (e.hp < e.mhp || Math.hypot(P.x - L.x, P.y - L.y) < L.R + 140)) lagerAlarm(L);
+  if (!L.alarm || Math.hypot(P.x - L.x, P.y - L.y) > L.R + 600) return;
+  e.spT -= dt;
+  if (e.spT <= 0) {
+    e.spT = [3.6, 3.2, 2.8, 2.4][DI] + Math.random() * 0.8;
+    for (let i = 0; i < (teff() < 180 ? 1 : 2); i++) { const x = e.x + (Math.random() - 0.5) * 36, y = e.y + 16 + Math.random() * 18; if (E.length < 600 && !inWall(x, y, 16)) E.push(mkMob(x, y, Math.random() < 0.3)); }
+    N.push({ x: e.x, y: e.y + 10, max: 46, r: 8, r0: 8, life: 0.3, c: '#ff9a4a' });
+  }
+}
+// Zelt zerstört: Trümmer, eine brennende Ruine bleibt. Ist es das letzte, kommt der Hauptmann.
 function campDestroyed(e){
-  if (e.closed) return; e.closed = true; OB.done++; OB.lg = { x: e.x, y: e.y };
-  shake = Math.max(shake, 14); sfx('boom'); sfx('seal');
-  N.push({ x: e.x, y: e.y, max: 200, r: 20, r0: 20, life: 0.4, c: '#ffb23a' });
-  for (let i = 0; i < 18; i++) { const a = Math.random() * 6.283, s = 100 + Math.random() * 220; DEB.push({ x: e.x, y: e.y, z: 20, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: 250 + Math.random() * 300, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14, life: 1.6, k: i % 3 ? 'rock' : 'flame', s: 0.8 + Math.random() * 0.6 }); }
+  if (e.closed) return; e.closed = true; const L = e.lg;
+  shake = Math.max(shake, 12); sfx('boom');
+  N.push({ x: e.x, y: e.y, max: 150, r: 20, r0: 20, life: 0.4, c: '#ffb23a' });
+  for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283, s = 100 + Math.random() * 200; DEB.push({ x: e.x, y: e.y, z: 20, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: 250 + Math.random() * 300, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14, life: 1.6, k: i % 3 ? 'rock' : 'flame', s: 0.8 + Math.random() * 0.6 }); }
+  for (let i = 0; i < 6; i++) { const a = Math.random() * 6.283, s = 60 + Math.random() * 120; O.push({ x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, v: 3 }); }
+  if (!L) return;
+  L.ruins.push({ x: e.x, y: e.y, t: 18 });
+  const left = L.tents.filter(q => q.hp > 0).length;
+  if (left > 0) { OB.msg = 2.2; OB.txt = L.S.z + ' zerstört! Noch ' + left + (left === 1 ? ' Zelt' : ' Zelte'); }
+  else lagerHauptmann(L);
+}
+function lagerHauptmann(L){
+  L.ph = 'capt'; const m = mkMob(L.x + 40, L.y + 50, true), nm = CAPN[Math.floor(Math.random() * CAPN.length)];
+  Object.assign(m, { capt: true, elite: true, lg: L, nm: 'Hauptmann ' + nm, hp: m.hp * 14, sc: m.sc * 1.6, sp: m.sp * 0.8, dmg: m.dmg * 1.6, xv: (m.xv || 1) * 10, ct: 3, cs: 8, cr: 20 }); m.mhp = m.hp;
+  E.push(m); L.capt = m;
+  shake = Math.max(shake, 10); sfx('gate'); N.push({ x: m.x, y: m.y, max: 220, r: 20, r0: 20, life: 0.5, c: '#ffb23a' });
+  OB.msg = 3; OB.txt = 'Hauptmann ' + nm + ' stellt sich dir!';
+}
+// Hauptmann: Kriegsschrei (Schockwellen am Boden, rote Warnkreise) und ruft Wachen
+function updLager(dt){
+  for (const L of LGS) { for (const r of L.ruins) r.t -= dt; if (L.burn > 0) L.burn -= dt; }
+  const L = LG, c = L && L.capt; if (!c || c.hp <= 0 || c.frz > 0 || c.stun > 0) return;
+  c.ct -= dt;
+  if (c.ct <= 0) {
+    c.ct = [5, 4.5, 4, 3.5][DI];
+    for (let i = 0; i < 3; i++) { const b = Math.random() * 6.283, d = i ? 70 + Math.random() * 120 : 0, tt = 1.1 + i * 0.25; TG.push({ x: P.x + Math.cos(b) * d, y: P.y + Math.sin(b) * d, r: 70, t: tt, dur: tt, dm: c.dmg * 1.4, src: c.nm + ' · Kriegsschrei' }); }
+    T.push({ x: c.x, y: c.y - 120, s: 'KRIEGSSCHREI!', col: '#ff9a4a', life: 0.9 }); shake = Math.max(shake, 4);
+  }
+  c.cs -= dt;
+  if (c.cs <= 0) { c.cs = 10; for (let i = 0; i < 3; i++) { const a = Math.random() * 6.283, x = c.x + Math.cos(a) * 60, y = c.y + Math.sin(a) * 60; if (E.length < 600 && !inWall(x, y, 16)) E.push(mkMob(x, y, i === 0)); } }
+}
+// Hauptmann besiegt: Lager erobert, Banner fällt, Palisade brennt nieder, Kriegskasse
+function lagerErobert(e){
+  const L = e.lg; if (!L || L.done) return;
+  L.done = true; L.burn = 12; L.ph = 'done'; if (LG === L) LG = null;
+  OB.done++; OB.lg = { x: L.x, y: L.y };
+  shake = Math.max(shake, 14); sfx('boom'); sfx('seal'); FX.fl = Math.max(FX.fl, 0.12);
+  N.push({ x: L.x, y: L.y, max: L.R + 40, r: 30, r0: 30, life: 0.6, c: '#ffd24a' });
+  CHS.push({ x: L.x + 56, y: L.y + 44, open: false });
   for (let i = 0; i < 12; i++) { const a = Math.random() * 6.283, s = 60 + Math.random() * 140; O.push({ x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, v: 3 }); }
-  for (let i = 0; i < 2; i++) HO.push({ x: e.x + (i ? 30 : -30), y: e.y + 20, life: 25 });
-  OB.msg = 2.5; OB.txt = 'Lager zerst\u00f6rt! (' + OB.done + ' / ' + OB.total + ')';
-  if (OB.done >= OB.total) { OB.ph = 'guard'; OB.gs = false; OB.msg = 3; OB.txt = 'Alle Lager zerst\u00f6rt \u2013 der Anf\u00fchrer naht!'; } else OB.nextT = 12;
+  for (let i = 0; i < 2; i++) HO.push({ x: L.x + (i ? 40 : -40), y: L.y + 70, life: 25 });
+  OB.msg = 3; OB.txt = 'Lager erobert! Die Kriegskasse gehört dir. (' + OB.done + ' / ' + OB.total + ')';
+  if (OB.done >= OB.total) { OB.ph = 'guard'; OB.gs = false; OB.msg = 3.5; OB.txt = 'Alle Lager erobert – der Anführer naht!'; } else OB.nextT = 12;
+}
+function capBar(e, x, y){
+  const w = 110, top = y - 100 * e.sc;
+  ctx.fillStyle = '#2a0508'; ctx.fillRect(x - w / 2, top, w, 9); ctx.fillStyle = '#ff9a2a'; ctx.fillRect(x - w / 2, top, w * Math.max(0, e.hp) / e.mhp, 9);
+  ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.strokeRect(x - w / 2, top, w, 9); ctx.textAlign = 'center'; txt(e.nm, x, top - 6, 14, '#ffb23a');
+}
+// Phaser-Effekte: Funken, Rauch und Feuerschein. Die Spiel-Logik meldet nur „hier brennt etwas“ (PFXQ, Welt-Koordinaten),
+// Phaser legt dafür Partikel-Emitter an und räumt sie wieder ab, wenn sie nicht mehr gemeldet werden.
+function pfxMake(sz, k){
+  const o = [], add = (lo, g) => { (lo ? sz.fxLo : sz.fxHi).add(g); o.push(g); return g; }, pa = cfg => sz.add.particles(0, 0, 'pfFunke', cfg), ra = cfg => sz.add.particles(0, 0, 'pfRauch', cfg);
+  const glow = s => { o.glow = add(true, sz.add.image(0, 0, 'pfSchein').setBlendMode(Phaser.BlendModes.ADD).setScale(s).setAlpha(0.45)); o.gs = s; };
+  if (k === 'feuer') {
+    glow(3.4);
+    add(false, pa({ x: { min: -12, max: 12 }, speedX: { min: -20, max: 20 }, speedY: { min: -120, max: -50 }, lifespan: { min: 700, max: 1700 }, scale: { start: 0.9, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0xffffff, 0xffd090, 0xff9a60], blendMode: 'ADD', frequency: 55 }));
+    add(false, ra({ y: -30, speedX: { min: -8, max: 14 }, speedY: { min: -46, max: -26 }, lifespan: 2800, scale: { start: 0.35, end: 1.5 }, alpha: { start: 0.3, end: 0 }, frequency: 260 }));
+  } else if (k === 'fackel') {
+    glow(1.5);
+    add(false, pa({ x: { min: -3, max: 3 }, speedX: { min: -12, max: 12 }, speedY: { min: -70, max: -30 }, lifespan: { min: 400, max: 900 }, scale: { start: 0.6, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0xffffff, 0xffc080], blendMode: 'ADD', frequency: 150 }));
+  } else if (k === 'brand') {
+    glow(2.2);
+    add(false, pa({ x: { min: -30, max: 30 }, speedX: { min: -16, max: 16 }, speedY: { min: -100, max: -40 }, lifespan: { min: 500, max: 1300 }, scale: { start: 0.8, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0xffffff, 0xffb070, 0xff7a50], blendMode: 'ADD', frequency: 70 }));
+    add(false, ra({ x: { min: -20, max: 20 }, speedX: { min: -6, max: 16 }, speedY: { min: -50, max: -28 }, lifespan: 2600, scale: { start: 0.5, end: 1.8 }, alpha: { start: 0.42, end: 0 }, frequency: 170 }));
+  } else {
+    add(false, ra({ speedX: { min: -5, max: 12 }, speedY: { min: -36, max: -20 }, lifespan: 3200, scale: { start: 0.3, end: 1.3 }, alpha: { start: 0.25, end: 0 }, frequency: 420 }));
+  }
+  return o;
+}
+function phaserFx(sz){
+  if (!sz.fxLo) {
+    const mk = (key, r, st) => { const c = document.createElement('canvas'); c.width = c.height = r * 2; const g = c.getContext('2d'), gr = g.createRadialGradient(r, r, 0, r, r, r); st.forEach(s => gr.addColorStop(s[0], s[1])); g.fillStyle = gr; g.fillRect(0, 0, r * 2, r * 2); sz.textures.addCanvas(key, c); };
+    // Farben stecken in den Texturen selbst, damit es auch ohne WebGL (dort gibt es kein Einfärben) stimmt
+    mk('pfFunke', 8, [[0, 'rgba(255,250,220,1)'], [0.45, 'rgba(255,190,80,.85)'], [1, 'rgba(255,120,30,0)']]);
+    mk('pfRauch', 32, [[0, 'rgba(58,50,54,.9)'], [0.6, 'rgba(58,50,54,.4)'], [1, 'rgba(58,50,54,0)']]);
+    mk('pfSchein', 64, [[0, 'rgba(255,160,70,1)'], [0.5, 'rgba(255,120,40,.3)'], [1, 'rgba(255,100,30,0)']]);
+    // Schein unter den Figuren (Tiefe 0,5), Funken und Rauch darüber, aber unter der oberen Schicht
+    sz.fxLo = sz.add.container(0, 0).setDepth(0.5); sz.fxHi = sz.add.container(0, 0).setDepth(5e6); sz.fxM = new Map();
+  }
+  const M = sz.fxM, v = CAMV, now = performance.now(), halt = !!(paused || choice || LOOTPOP);
+  if (v) { const s = v.ze * GR; for (const c of [sz.fxLo, sz.fxHi]) c.setPosition(-v.cx * s, -v.cy * s).setScale(s); }
+  const seen = new Set();
+  if (v) for (const f of PFXQ) {
+    seen.add(f.id); let o = M.get(f.id);
+    if (!o) { o = pfxMake(sz, f.k); M.set(f.id, o); }
+    else if (o.dead) { o.dead = 0; for (const g of o) g.start ? g.start() : g.setVisible(true); }
+    for (const g of o) { g.setPosition(f.x, f.y); if (g.start) halt ? g.pause() : g.resume(); }
+    if (o.glow) { const fl = 0.38 + 0.1 * Math.sin(now / 77) + 0.05 * Math.sin(now / 31); o.glow.setAlpha(fl).setScale(o.gs * (0.95 + 0.05 * Math.sin(now / 53))); }
+  }
+  // Nicht mehr gemeldet: Emitter anhalten, Partikel verglühen lassen, nach 3 s aufräumen
+  for (const [id, o] of M) {
+    if (seen.has(id)) continue;
+    if (!o.dead) { o.dead = now; for (const g of o) g.stop ? g.stop() : g.setVisible(false); }
+    else if (now - o.dead > 3000 || !v) { for (const g of o) g.destroy(); M.delete(id); }
+  }
 }
 function spawnGate(){
   if (WORLD === 'over') return spawnCamp();
@@ -5050,7 +5324,7 @@ function circleDone(){
   if ((OB.si || 0) >= (OB.ns || 5) - 1) { OB.ph = 'endless'; OB.wt = t; RS.won = true; vic = true; joy = null; sfx('win'); return; }
   sfx('descend'); OB.si = (OB.si || 0) + 1; OB.n = OB.nextN || CAMP[WORLD].list[OB.si]; OB.nextN = 0; (OB.route = OB.route || []).push(OB.n); OB.pt2 = null; OB.done = 0; OB.ph = 'trans'; OB.tt = 4; OB.ct = 0; queueWarm(OB.n); if (typeof setTimeout === 'function') setTimeout(() => { if (OB.n >= 2 && !FTILE[OB.n] && typeof document !== 'undefined' && mainCtx.createPattern) { try { const tl = makeFloorTile(OB.n); FTILE[OB.n] = { pat: tl ? mainCtx.createPattern(tl, 'repeat') : null }; } catch (e) {} } }, 60);
   collectAllLoot(); for (const c of CHS) if (!c.open) OB.pc = (OB.pc || 0) + 1; CHS = []; OB.pt = null;
-  E = []; EB = []; TG = []; EZ = []; B = [];
+  E = []; EB = []; TG = []; EZ = []; B = []; LG = null; LGS = [];
   P.hp = Math.min(P.max, P.hp + P.max * 0.4);
   waveT = Math.max(waveT, 50); bossT = Math.max(bossT, 30);
   OB.msg = 4; OB.txt = (OB.si + 1) + '. ' + CAMP[WORLD].word + ': ' + CIRC[OB.n - 1].name;
@@ -5060,7 +5334,8 @@ function updObj(dt){
   if (TEST.on && !TEST.gt && OB.ph === 'gates') OB.nextT = Math.max(OB.nextT, 2);
   if (OB.pc > 0 && !choice && OB.ph !== 'trans') { OB.pc--; openChest({ x: P.x, y: P.y, open: false }); }
   if (OB.ph === 'trans') { OB.tt -= dt; spawnT = Math.max(spawnT, 0.5); if (OB.tt <= 0) { OB.ph = 'gates'; OB.nextT = 12; } return; }
-  if (OB.ph === 'gates') { if (!E.some(e => e.gate && e.hp > 0)) { OB.nextT -= dt; if (OB.nextT <= 0) { OB.nextT = 3; spawnGate(); } } }
+  updLager(dt);
+  if (OB.ph === 'gates') { if (!E.some(e => e.gate && e.hp > 0) && !LG) { OB.nextT -= dt; if (OB.nextT <= 0) { OB.nextT = 3; spawnGate(); } } }
   else if (OB.ph === 'guard') {
     if (!OB.gs) OB.gs = spawnBoss(guardOf(), true);
     else if (!E.some(e => e.guard && e.hp > 0)) { if ((OB.si || 0) >= (OB.ns || 5) - 1) circleDone(); else { OB.ph = 'portal'; spawnPortal(); sfx('portal'); OB.msg = 4; OB.txt = WORLD === 'over' ? (OB.pt2 ? 'W\u00e4hle deinen Weg: ' + CIRC[OB.pt.dest - 1].name + ' oder ' + CIRC[OB.pt2.dest - 1].name : 'Ein Portal ins n\u00e4chste Gebiet hat sich ge\u00f6ffnet!') : 'Ein Höllenportal hat sich geöffnet!'; } }
@@ -5122,9 +5397,9 @@ function drawXpHint(){
 }
 function drawObjHud(){
   if (sel || menu) return;
-  const C = CIRC[OB.n - 1], ow = WORLD === 'over', st = OB.ph === 'portal' ? (ow ? 'Betritt das Portal' : 'Betritt das Höllenportal') : OB.ph === 'guard' ? (ow ? 'Besiege den Anf\u00fchrer' : 'Besiege den Torwächter') : OB.ph === 'endless' ? 'Endlos-Modus' : OB.ph === 'trans' ? (ow ? 'Weiterreise …' : 'Abstieg …') : (ow ? 'Lager ' : 'Tore ') + OB.done + ' / ' + OB.total;
+  const C = CIRC[OB.n - 1], ow = WORLD === 'over', st = OB.ph === 'portal' ? (ow ? 'Betritt das Portal' : 'Betritt das Höllenportal') : OB.ph === 'guard' ? (ow ? 'Besiege den Anf\u00fchrer' : 'Besiege den Torwächter') : OB.ph === 'endless' ? 'Endlos-Modus' : OB.ph === 'trans' ? (ow ? 'Weiterreise …' : 'Abstieg …') : (ow ? 'Lager ' : 'Tore ') + OB.done + ' / ' + OB.total + (ow && LG ? (LG.ph === 'capt' ? ' \u00b7 Besiege den Hauptmann' : ' \u00b7 Zelte: ' + LG.tents.filter(q => q.hp > 0).length) : '');
   ctx.textAlign = 'center'; txt(stageTxt() + ' · ' + C.name + ' · ' + st, W / 2, W < 760 ? H - 16 : 28, Math.min(16, W / 26), '#e8e0ff');
-  let tg = E.find(e => (e.gate || e.guard) && e.hp > 0);
+  let tg = E.find(e => (e.gate || e.guard || e.capt) && e.hp > 0);
   if (!tg && LOOT.length) tg = { x: LOOT[0].x, y: LOOT[0].y, chest: true };
   if (!tg && OB.ph === 'portal' && OB.pt) { const ch = CHS.find(c => !c.open); const np = OB.pt2 && Math.hypot(OB.pt2.x - P.x, OB.pt2.y - P.y) < Math.hypot(OB.pt.x - P.x, OB.pt.y - P.y) ? OB.pt2 : OB.pt; tg = ch ? { x: ch.x, y: ch.y, chest: true } : { x: np.x, y: np.y, portal: true }; }
   if (!tg) return;
@@ -5404,7 +5679,7 @@ function update(dt){
     if (e.gate) gateAI(e, dt); else if (e.boss) { if (e.frz > 0) e.frz -= dt; else if (e.stun > 0) e.stun -= dt; else bossAI(e, dt); } else if (e.frz > 0) e.frz -= dt; else if (e.stun > 0) e.stun -= dt; else { const sf = e.slow > 0 ? (e.elite ? 0.8 : 0.6) : 1; e.slow = (e.slow || 0) - dt; e.x += Math.cos(a) * e.sp * sf * dt; e.y += Math.sin(a) * e.sp * sf * dt; }
     pushOut(e, 12);
     e.fl -= dt;
-    if (!e.gate && !e.guard && Math.hypot(e.x - P.x, e.y - P.y) > Math.max(1400, Math.hypot(W, H) / ZM * 0.6 + 250)) e.hp = 0;
+    if (!e.gate && !e.guard && !e.capt && Math.hypot(e.x - P.x, e.y - P.y) > Math.max(1400, Math.hypot(W, H) / ZM * 0.6 + 250)) e.hp = 0;
     else if (!e.gate && !(e.frz > 0) && !(e.stun > 0) && P.hit <= 0 && Math.hypot(P.x - e.x, P.y - e.y) < (e.cr || 13)) {
       if (P.gx && P.gx.thorns) hurt(e, 1.5 * (1 + teff() / 300), P.x, P.y);
       hitPlayer(e.dmg || 8, (e.nm || 'Gegner') + (e.boss ? ' · ' + (e.st === 'dash' ? 'Sturmangriff' : 'Nahkampf') : ''), true);
@@ -5421,7 +5696,7 @@ function txt(s, x, y, size, fill){
 }
 
 function draw(){
-  ctx = mainCtx; FIGQ = null; FIGOUT = null;
+  ctx = mainCtx; FIGQ = null; FIGOUT = null; PFXQ = []; CAMV = null;
   NI.style.display = menu === 'name' ? 'block' : 'none';
   if (menu === 'name') { NI.style.top = Math.round(OY + H * 0.42) + 'px'; NI.style.width = Math.min(300, W - 60) + 'px'; }
   if (menu) { drawMenu(); return; }
@@ -5451,7 +5726,7 @@ function draw(){
         if (x > W || y > H || x + w.w < -20 || y + w.h + 30 < 0) continue;
         drawObst(w, x, y, FL);
       }
-
+  if (LGS.length) drawLagerBoden(cx, cy, ZE);
   for (const h of HO) {
     const x = h.x - cx, y = h.y - cy; if (x < -30 || x > W + 30 || y < -40 || y > H + 30) continue;
     const b = Math.sin(A * 5 + h.x) * 3, hy = y - 22 + b, k = 1.7, pl = 0.5 + 0.5 * Math.sin(A * 6 + h.x); ctx.globalAlpha = Math.min(1, h.life / 2);
@@ -5475,19 +5750,21 @@ function draw(){
   // Figuren nach Tiefe sortiert
   const D = [{ y: P.y, p: 1 }];
   for (const e of E) if (e.x - cx > -100 && e.x - cx < W + 100 && e.y - cy > -60 && e.y - cy < H + 160) D.push({ y: e.y, e });
+  if (LGS.length) lagerFigs(D, cx, cy);
   D.sort((a, b) => a.y - b.y);
   // Im Phaser-Modus werden Held und Gegner als Phaser-Figuren gesammelt (FIGQ), alles danach kommt auf die obere Schicht
   if (EBN) { FIGQ = []; FIGQ.ze = ZE; }
   const figExtra = e => {
     if (e.frz > 0) iceBlock(e, e.x - cx, e.y - cy);
     if (e.stun > 0) stunStars(e, e.x - cx, e.y - cy);
-    if (e.boss) bossBar(e, e.x - cx, e.y - cy); else if (e.gate) gateBar(e, e.x - cx, e.y - cy);
+    if (e.boss) bossBar(e, e.x - cx, e.y - cy); else if (e.gate) gateBar(e, e.x - cx, e.y - cy); else if (e.capt) capBar(e, e.x - cx, e.y - cy);
     if (e.fl > 0) { ctx.beginPath(); ctx.ellipse(e.x - cx, e.y - cy - 32 * e.sc, 24 * e.sc, 30 * e.sc, 0, 0, 6.283); ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fill(); }
   };
   for (const d of D) {
     if (d.p) {
       if (!over && !(P.hit > 0 && Math.floor(A * 20) % 2)) drawHero(P.x - cx, P.y - cy, 0.75, P.f < 0);
-    } else {
+    } else if (d.dk) drawSpr(d.dk.fn, d.dk.x - cx, d.dk.y - cy, 1, false, d.dk);
+    else {
       const e = d.e;
       if (e.st === 'fade') ctx.globalAlpha = Math.max(0.1, e.wt / 0.6);
       drawSpr(e.draw || (e.k ? skeleton : imp), e.x - cx, e.y - cy, e.sc, P.x < e.x, e);
@@ -5495,7 +5772,7 @@ function draw(){
       if (!EBN) figExtra(e);
     }
   }
-  if (EBN) { FIGOUT = FIGQ; FIGQ = null; nachOben(ZE); for (const d of D) if (!d.p) figExtra(d.e); }
+  if (EBN) { FIGOUT = FIGQ; FIGQ = null; nachOben(ZE); for (const d of D) if (d.e) figExtra(d.e); }
 
   drawDeath(cx, cy); drawDust(cx, cy); drawSkillFx(cx, cy); drawShots(cx, cy);
   // Feuerbälle und Treffer-Wölkchen
@@ -5681,6 +5958,7 @@ if (!PH) {
         this.bild.refresh();
         if (obenAktiv || obenWar) this.oben.refresh();
         if (EBN) figurenZeigen(this);
+        try { phaserFx(this); } catch (e) { if (!this.fP) { this.fP = 1; zeigeFehler('Phaser-Effekte: ' + fehlerText(e)); } }
       } catch (e) {
         // Phaser-Figuren gehen nicht: zurück zum Zeichnen der Figuren wie früher, Spiel läuft weiter
         if (EBN) { EBN = false; for (const im of this.figs) im.setVisible(false); zeigeFehler('Phaser-Figuren abgeschaltet, Figuren werden wie früher gezeichnet. Grund:\n' + fehlerText(e)); }
