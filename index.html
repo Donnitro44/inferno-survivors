@@ -365,14 +365,14 @@ addEventListener('keydown', e => { keys[e.key.toLowerCase()] = 1; if (LOOTPOP &&
   if (sel && e.key === 'Escape') { sel = false; menu = 'main'; return; }
   if (e.key === 'Escape' && !over && !choice) { paused = paused === 'settings' ? 'main' : paused ? false : 'main'; joy = null; return; } if (e.key.toLowerCase() === 'r' && over) reset(); if (choice && e.key >= '1' && e.key <= String(choice.length)) pick(+e.key - 1); if (sel && e.key >= '1' && e.key <= String(CL.length)) startGame(+e.key - 1); });
 addEventListener('keyup', e => keys[e.key.toLowerCase()] = 0);
-let joy = null;
+let joy = null, SELP = null; // SELP: angetippte Klasse; gestartet wird erst beim Loslassen ohne Wischen
 cv.addEventListener('pointerdown', e => {
   if (menu) { e.preventDefault(); for (const b of menuButtons()) if ((e.clientX - OX) >= b.x && (e.clientX - OX) <= b.x + b.w && (e.clientY - OY) >= b.y && (e.clientY - OY) <= b.y + b.h) { sfx('click'); b.act(); break; } return; }
   if (LOOTPOP) { e.preventDefault(); if (LOOTPOP.t > 0.6) LOOTPOP = null; return; }
   if (vic) { for (const b of vicBtns()) if ((e.clientX - OX) >= b.x && (e.clientX - OX) <= b.x + b.w && (e.clientY - OY) >= b.y && (e.clientY - OY) <= b.y + b.h) { sfx('click'); b.act(); break; } return; }
   if (paused) { for (const b of pauseButtons()) if ((e.clientX - OX) >= b.x && (e.clientX - OX) <= b.x + b.w && (e.clientY - OY) >= b.y && (e.clientY - OY) <= b.y + b.h) { sfx('click'); b.act(); break; } return; }
   if (!sel && !over && !choice) { const b = pauseBtn(); if ((e.clientX - OX) >= b.x && (e.clientX - OX) <= b.x + b.w && (e.clientY - OY) >= b.y && (e.clientY - OY) <= b.y + b.h) { paused = 'main'; joy = null; return; } for (const z of zoomBtns()) if ((e.clientX - OX) >= z.x && (e.clientX - OX) <= z.x + z.w && (e.clientY - OY) >= z.y && (e.clientY - OY) <= z.y + z.h) { setZoom(ZM * z.f); joy = null; return; } }
-  if (sel) { if ((e.clientX - OX) < 130 && (e.clientY - OY) < 60) { sel = false; menu = 'main'; return; } const R = selRects(); for (let i = 0; i < R.length; i++) { const c = R[i]; if ((e.clientX - OX) >= c.x && (e.clientX - OX) <= c.x + c.w && (e.clientY - OY) >= c.y && (e.clientY - OY) <= c.y + c.h) { startGame(i); break; } } return; }
+  if (sel) { SELP = null; if ((e.clientX - OX) < 130 && (e.clientY - OY) < 60) { sel = false; menu = 'main'; return; } const R = selRects(); for (let i = 0; i < R.length; i++) { const c = R[i]; if ((e.clientX - OX) >= c.x && (e.clientX - OX) <= c.x + c.w && (e.clientY - OY) >= c.y && (e.clientY - OY) <= c.y + c.h) { SELP = { x: e.clientX, y: e.clientY, i }; break; } } return; }
   if (choice) {
     const R = cardRects();
     for (let i = 0; i < R.length; i++) { const c = R[i]; if ((e.clientX - OX) >= c.x && (e.clientX - OX) <= c.x + c.w && (e.clientY - OY) >= c.y && (e.clientY - OY) <= c.y + c.h) { pick(i); break; } }
@@ -382,13 +382,15 @@ cv.addEventListener('pointerdown', e => {
   joy = { x: (e.clientX - OX), y: (e.clientY - OY), dx: 0, dy: 0 };
 });
 cv.addEventListener('pointermove', e => {
+  if (SELP && Math.hypot(e.clientX - SELP.x, e.clientY - SELP.y) > 12) SELP = null;
   if (!joy) return;
   const dx = (e.clientX - OX) - joy.x, dy = (e.clientY - OY) - joy.y, d = Math.hypot(dx, dy), MAXR = 50;
   if (d > MAXR) { joy.x = (e.clientX - OX) - dx / d * MAXR; joy.y = (e.clientY - OY) - dy / d * MAXR; }
   const k = d < 4 ? 0 : Math.min(1, (d - 4) / 18);
   joy.dx = d ? dx / d * k : 0; joy.dy = d ? dy / d * k : 0; joy.cx = (e.clientX - OX); joy.cy = (e.clientY - OY);
 });
-addEventListener('pointerup', () => joy = null);
+addEventListener('pointerup', e => { joy = null; const q = SELP; SELP = null; if (q && sel && Math.hypot(e.clientX - q.x, e.clientY - q.y) <= 12) startGame(q.i); });
+addEventListener('pointercancel', () => { joy = null; SELP = null; });
 
 // ---------- Spiel ----------
 // ---------- Skills und Seltenheiten ----------
@@ -2919,8 +2921,8 @@ function menuButtons(){
   const bw = Math.min(300, W - 60), bh = 52, gap = 12, x = (W - bw) / 2, out = [];
   const add = (label, act, y, extra) => out.push(Object.assign({ x, y, w: bw, h: bh, label, act }, extra));
   if (menu === 'main') {
-    // Steintafeln vor dem Tor: „Spielen“ groß in der Mitte, die übrigen 7 kleiner.
-    // Hochformat: Spielen oben, darunter 2 Spalten. Querformat: Spielen mittig, links 4 und rechts 3 Tafeln.
+    // Steintafeln vor dem Tor: „Spielen“ groß in der Mitte, die übrigen 8 kleiner.
+    // Hochformat: Spielen oben, darunter 2 Spalten. Querformat: Spielen mittig, links und rechts je 4 Tafeln.
     const land = W >= 600 && W >= H * 1.15, gx = 10;
     const top0 = useGate() ? Math.max(torMap().y(450) + 14, 8) : Math.max(64, H * 0.1) + Math.min(64, W / 9) * 0.9 + 20;
     const P8 = [], put = (i, x, y, w, h, big) => { P8[i] = { x, y, w, h, big }; };
@@ -2929,15 +2931,15 @@ function menuButtons(){
       const rh = Math.min(48, Math.max(34, (H - 44 - top0 - 86) / 4 - gx)), bigH = Math.min(68, rh * 1.45), blockH = bigH + 14 + 4 * rh + 3 * gx;
       const y0 = Math.max(top0, H - 44 - blockH);
       put(0, (W - bigW) / 2, y0, bigW, bigH, true);
-      for (let i = 1; i < 8; i++) { const k = i - 1, r = Math.floor(k / 2), c = k % 2, y = y0 + bigH + 14 + r * (rh + gx); put(i, i === 7 ? (W - cw) / 2 : W / 2 - gx / 2 - cw + c * (cw + gx), y, cw, rh); }
+      for (let i = 1; i < 9; i++) { const k = i - 1, r = Math.floor(k / 2), c = k % 2, y = y0 + bigH + 14 + r * (rh + gx); put(i, W / 2 - gx / 2 - cw + c * (cw + gx), y, cw, rh); }
     } else {
       const bigW = Math.min(280, W * 0.3), cw = Math.min(220, (W - bigW) / 2 - 40);
       const rh = Math.min(50, Math.max(32, (H - 44 - top0) / 4 - gx)), blockH = 4 * rh + 3 * gx, bigH = Math.min(76, rh * 1.6);
       const y0 = top0 + Math.max(0, (H - 44 - top0 - blockH) / 2);
       put(0, (W - bigW) / 2, y0 + (blockH - bigH) / 2, bigW, bigH, true);
-      for (let i = 1; i < 8; i++) { const left = i <= 4, r = left ? i - 1 : i - 5 + 0.5; put(i, left ? W / 2 - bigW / 2 - 20 - cw : W / 2 + bigW / 2 + 20, y0 + r * (rh + gx), cw, rh); }
+      for (let i = 1; i < 9; i++) { const left = i <= 4, r = left ? i - 1 : i - 5; put(i, left ? W / 2 - bigW / 2 - 20 - cw : W / 2 + bigW / 2 + 20, y0 + r * (rh + gx), cw, rh); }
     }
-    [['Spielen', () => { TEST.on = false; menu = 'name'; NI.value = PNAME; NI.style.display = 'block'; NI.focus(); NI.select(); }], ['Lager' + (META.stash.some(i => i.new) ? ' (' + META.stash.filter(i => i.new).length + ' neu)' : ''), () => { menu = 'lager'; lpg = 0; LSEL = null; }], ['Shop', () => { menu = 'shop'; pg = 0; }], ['Erfolge', () => { menu = 'ach'; pg = 0; }], ['Highscore', () => { menu = 'scores'; }], ['Einstellungen', () => { menu = 'settings'; }], ['Testkammer', () => { TEST.on = true; TEST.open = true; setDiff(DI); }], ['Beenden', () => { menu = 'bye'; }]]
+    [['Spielen', () => { TEST.on = false; menu = 'name'; NI.value = PNAME; NI.style.display = 'block'; NI.focus(); NI.select(); }], ['Schatzkammer', () => { menu = 'schatz'; UPC = Math.max(0, CL.findIndex(q => q.name === META.lastCls)); toastT = 0; }], ['Lager' + (META.stash.some(i => i.new) ? ' (' + META.stash.filter(i => i.new).length + ' neu)' : ''), () => { menu = 'lager'; lpg = 0; LSEL = null; }], ['Shop', () => { menu = 'shop'; pg = 0; }], ['Erfolge', () => { menu = 'ach'; pg = 0; }], ['Highscore', () => { menu = 'scores'; }], ['Einstellungen', () => { menu = 'settings'; }], ['Testkammer', () => { TEST.on = true; TEST.open = true; setDiff(DI); }], ['Beenden', () => { menu = 'bye'; }]]
       .forEach((b, i) => { const p = P8[i]; add(b[0], b[1], p.y, { x: p.x, w: p.w, h: p.h, big: p.big, stone: true, sd: i + 1 }); });
   } else if (menu === 'lager') {
     const M = lagerModal(); if (M) return M.btns;
@@ -2968,6 +2970,11 @@ function menuButtons(){
       out.push({ x: x + 2 * (hb + gap), y: by, w: hb, h: 46, label: '▶', act: () => { pg = (pg + 1) % L.pages; } });
     }
     out.push({ x: x + hb + gap, y: by, w: hb, h: 46, label: 'Zurück', act: () => { menu = 'main'; } });
+  } else if (menu === 'schatz') {
+    const L = upLayout();
+    for (const r of L.tabs) out.push({ x: r.x, y: r.y, w: r.w, h: r.h, raw: 1, act: () => { UPC = r.i; toastT = 0; } });
+    for (const r of L.rows) out.push({ x: r.x, y: r.y, w: r.w, h: r.h, raw: 1, act: () => buyUp(r.u) });
+    out.push({ x: x + (bw - (bw - 2 * gap) / 3) / 2, y: H - 62, w: (bw - 2 * gap) / 3, h: 46, label: 'Zurück', act: () => { menu = 'main'; } });
   } else if (menu === 'settings') {
     const y0 = subY();
     OPTS.forEach((o, i) => add(o[1], () => { OPT[o[0]] = !OPT[o[0]]; saveJ('inferno-settings', OPT); audioOpts(); if (o[0] === 'hd') rs(); }, y0 + i * (bh + gap), { tog: o[0] }));
@@ -3463,7 +3470,7 @@ function drawMenu(){
   ctx.textAlign = 'center';
   const ts = Math.min(64, W / 9), ty = Math.max(64, H * 0.1);
   // Titel oben nur, wenn er nicht schon auf der Steinplatte am Tor steht
-  if (!gate || menu !== 'main') {
+  if ((!gate || menu !== 'main') && !(menu === 'schatz' && H < 500)) {
     txt('INFERNO', W / 2, ty, ts, '#ff5a1f');
     txt('SURVIVORS', W / 2, ty + ts * 0.72, ts * 0.55, '#ffd24a');
   }
@@ -3473,6 +3480,7 @@ function drawMenu(){
   if (menu === 'diff') txt('WÄHLE DEINE QUAL', W / 2, Math.max(H * 0.3, 140) - 24, 26, '#ffd24a');
   if (menu === 'world') txt('W\u00c4HLE DEINE WELT', W / 2, Math.max(H * 0.3, 140) - 24, 26, '#ffd24a');
   if (menu === 'scores') drawScores();
+  if (menu === 'schatz') drawSchatz();
   if (menu === 'shop' || menu === 'ach') drawListScreen();
   if (menu === 'lager') drawLager();
   if (menu === 'bye') {
@@ -3534,6 +3542,60 @@ function drawPause(){
 // ---------- Fortschritt: Seelen, Shop, Erfolge, Ränge ----------
 const META = loadJ('inferno-meta', { souls: 0, own: {}, eq: {}, ach: {}, st: { runs: 0, kills: 0, bosses: 0, souls: 0, bk: {}, cr: {} } });
 function saveMeta(){ saveJ('inferno-meta', META); }
+// ---------- Schatzkammer: dauerhafte Verbesserungen, bezahlt mit Dublonen (nur für gewonnene Runs) ----------
+META.dub = META.dub || 0; META.up = META.up || {};
+const DUBW = [3, 5, 8, 12]; // Dublonen pro gewonnenem Run: Leicht, Normal, Hart, Hölle
+// v = Bonus pro Stufe in %, max = Stufen. Alles gekauft ≈ +25–30 % Kraft. Preis Stufe k: k + 1 Dublonen
+const UPG = [
+  { id: 'dmg', name: 'Höllenkraft', txt: 'Schaden', v: 3, max: 5, col: '#ff5a1f' },
+  { id: 'hp', name: 'Zähigkeit', txt: 'Leben', v: 4, max: 5, col: '#e0242a' },
+  { id: 'dr', name: 'Panzerhaut', txt: 'erlittener Schaden', v: 2, max: 4, col: '#9aa4b0', neg: 1 },
+  { id: 'spd', name: 'Flinkheit', txt: 'Tempo', v: 2, max: 4, col: '#7cff9a' },
+  { id: 'cdr', name: 'Fokus', txt: 'Abklingzeit', v: 2, max: 4, col: '#7ad8ff', neg: 1 },
+  { id: 'mag', name: 'Seelensog', txt: 'Sammelradius', v: 8, max: 4, col: '#b78cff' },
+  { id: 'xp', name: 'Weisheit', txt: 'Erfahrung', v: 4, max: 4, col: '#ffd24a' },
+  { id: 'crit', name: 'Präzision', txt: 'Krit-Chance', v: 2, max: 3, col: '#ff9a5a' }
+];
+// Verbesserungen gelten nur für die Klasse, für die sie gekauft wurden: META.up[Klassenname][id] = Stufe. Dublonen sind ein gemeinsamer Topf.
+let UPC = Math.max(0, CL.findIndex(q => q.name === META.lastCls));
+const upOf = c => META.up[c.name] || (META.up[c.name] = {});
+const upLv = (u, c) => Math.min(u.max, upOf(c || CL[UPC])[u.id] || 0), upPrice = (u, c) => upLv(u, c) + 2;
+function buyUp(u){
+  const c = CL[UPC], l = upLv(u, c), p = upPrice(u, c); if (l >= u.max) return;
+  if (META.dub < p) { toast = 'Nicht genug Dublonen (' + p + ' benötigt)'; toastT = A + 2.5; return; }
+  META.dub -= p; upOf(c)[u.id] = l + 1; saveMeta(); sfx('level'); toast = u.name + ' (' + c.name + ') auf Stufe ' + (l + 1) + '!'; toastT = A + 2.5;
+}
+function upLayout(){
+  const ST = H < 500 ? 46 : Math.max(130, H * 0.2), tc = W >= 700 ? CL.length : 4, tw = Math.min(118, (Math.min(W - 30, 900) - (tc - 1) * 6) / tc), tx0 = (W - (tc * tw + (tc - 1) * 6)) / 2;
+  const tabs = CL.map((c, i) => ({ x: tx0 + (i % tc) * (tw + 6), y: ST + Math.floor(i / tc) * 36, w: tw, h: 30, c, i }));
+  const top = ST + Math.ceil(CL.length / tc) * 36 + 6, av = H - 92 - top, n = UPG.length; let cols = 1;
+  while (cols < 4 && (Math.ceil(n / cols) * 42 > av || (cols === 1 && W >= 700)) && (cols + 1) * 170 <= W - 30) cols++;
+  const rws = Math.ceil(n / cols), rh = Math.max(36, Math.min(58, av / rws - 6)), cw = Math.min(380, (Math.min(W - 30, 1000) - (cols - 1) * 10) / cols), x0 = (W - (cols * cw + (cols - 1) * 10)) / 2;
+  return { ST, tabs, rows: UPG.map((u, i) => ({ x: x0 + (i % cols) * (cw + 10), y: top + Math.floor(i / cols) * (rh + 6), w: cw, h: rh, u })) };
+}
+function drawSchatz(){
+  const L = upLayout();
+  ctx.textAlign = 'center'; txt('SCHATZKAMMER  ·  ' + META.dub.toLocaleString('de-DE') + ' Dublonen', W / 2, L.ST - 14, Math.min(24, W / 17), '#ffd24a');
+  for (const r of L.tabs) {
+    const on = r.i === UPC; ctx.fillStyle = on ? '#4a2a36' : '#2b1b24'; ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.lineWidth = 3; ctx.strokeStyle = on ? '#ffb23a' : INK; ctx.strokeRect(r.x, r.y, r.w, r.h);
+    ctx.textAlign = 'center'; txt(fitT(r.c.name, r.w - 8, 12), r.x + r.w / 2, r.y + 20, 12, on ? '#ffd24a' : '#f1e4d2');
+  }
+  for (const r of L.rows) {
+    const u = r.u, l = upLv(u), mx = l >= u.max, p = upPrice(u), ok = !mx && META.dub >= p, cy = r.y + r.h / 2;
+    ctx.fillStyle = '#2b1b24'; ctx.fillRect(r.x, r.y, r.w, r.h); ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.strokeRect(r.x, r.y, r.w, r.h);
+    ctx.lineWidth = 2; ctx.strokeStyle = mx ? '#7cff9a' : ok ? '#ffb23a' : '#6b4e5e'; ctx.strokeRect(r.x + 5, r.y + 5, r.w - 10, r.h - 10);
+    ell(r.x + 24, cy, 10, 10, u.col, 3);
+    const tx = r.x + 42, ty1 = cy - (r.h < 44 ? 1 : 3), ty2 = cy + (r.h < 44 ? 12 : 14);
+    ctx.textAlign = 'right'; const pt = mx ? 'MAX' : p + ' Dublonen'; txt(pt, r.x + r.w - 12, ty1, 13, mx ? '#7cff9a' : ok ? '#ffd24a' : '#e0242a');
+    ctx.font = 'bold 13px Georgia, serif'; const pw = ctx.measureText(pt).width;
+    ctx.textAlign = 'left'; txt(fitT(u.name, r.w - 70 - pw, 15), tx, ty1, 15, '#f1e4d2');
+    const ef = l ? (u.neg ? '−' : '+') + u.v * l + ' % ' + u.txt : u.txt + ': noch nichts';
+    const s2 = fitT('Stufe ' + l + '/' + u.max + '  ·  ' + ef, r.w - 54, 12); ctx.font = '12px Georgia, serif'; ctx.fillStyle = '#cfc7bd'; ctx.fillText(s2, tx, ty2);
+  }
+  ctx.textAlign = 'center'; ctx.font = '14px Georgia, serif'; ctx.fillStyle = toastT > A ? '#ffd24a' : '#9a8a94';
+  ctx.fillText(toastT > A ? toast : 'Dublonen gibt es nur für gewonnene Runs – je härter, desto mehr.', W / 2, H - 70);
+}
 // ---------- Beute: Waffe, Ruestung, Amulett ----------
 const IRAR = [{ n: 'Normal', c: '#e8e4da' }, { n: 'Magisch', c: '#6a9aff' }, { n: 'Selten', c: '#ffe14a' }, { n: 'Set', c: '#3ee05a' }, { n: 'Einzigartig', c: '#e8b050' }];
 const ISLOT = { weapon: 'Waffe', armor: 'R\u00fcstung', amulet: 'Amulett' }, ISLOTS = ['weapon', 'armor', 'amulet'];
@@ -3677,10 +3739,10 @@ function lootTick(dt){
 }
 function collectAllLoot(){ for (const l of LOOT) if (!l.got) { l.got = true; collectLoot(l); } LOOT = []; }
 function itemSouls(it){ return Math.round([4, 12, 35, 120, 250][it.rar] * (1 + it.ilvl / 10)); }
-function applyGear(p){
-  p = p || P;
+function applyGear(p, c){
+  p = p || P; c = c || cls || CL[0];
   p.gx = {}; p.skb = {}; p.allb = 0; p.projb = 0; p.rev = 0; p.mf = 0;
-  const { st, eff } = gearStats();
+  const { st, eff } = gearStats(); for (const u of UPG) { const l = upLv(u, c); if (l) st[u.id] = (st[u.id] || 0) + u.v * l; } // Schatzkammer-Boni der Klasse
   p.dm = (p.dm || 1) * (1 + (st.dmg || 0) / 100); p.max = Math.round(p.max * (1 + (st.hp || 0) / 100)); p.hp = p.max;
   p.dr = (p.dr || 1) * (1 - (st.dr || 0) / 100); p.sp *= 1 + (st.spd || 0) / 100; p.cdm = (p.cdm || 1) * (1 - (st.cdr || 0) / 100);
   p.xpm = (p.xpm || 1) * (1 + (st.xp || 0) / 100); p.crit = (p.crit || 0.15) + (st.crit || 0) / 100; p.mag = (p.mag || 1) * (1 + (st.mag || 0) / 100); p.mf = st.mf || 0;
@@ -3814,7 +3876,7 @@ function heroStats(){
   const c = CL.find(q => q.name === META.lastCls) || CL[0], p = { max: c.hp, sp: c.sp };
   if (c.init) { const P0 = P; P = p; try { c.init(p); } catch (e) {} P = P0; }
   const base = { hp: p.max, sp: p.sp, crit: p.crit || 0.15, dr: p.dr || 1 };
-  applyGear(p); const eff = gearStats().eff;
+  applyGear(p, c); const eff = gearStats().eff;
   return { c, base, p, eff };
 }
 function drawCharPanel(L){
@@ -3992,7 +4054,8 @@ function endRun(){
   RS.single = Object.keys(S).length === 1;
   const nw = [];
   for (const a of ACH) if (!META.ach[a.id] && a.test()) { META.ach[a.id] = 1; nw.push(a.name); }
-  RES = { souls: sl, ach: nw };
+  const dub = RS.won ? DUBW[DI] : 0; META.dub += dub;
+  RES = { souls: sl, ach: nw, dub };
   saveMeta();
 }
 function drawHero(x, y, sc, flip, c){
@@ -5482,7 +5545,7 @@ function draw(){
     txt('DU BIST VERDAMMT', W / 2, y, Math.min(44, W / 11), '#e0242a');
     txt('Überlebt: ' + m + ':' + s + '  ·  ' + stageTxt() + '  ·  Kills: ' + kills, W / 2, y + 34, 17, '#f1e4d2');
     y = drawDeathLog(y + 74);
-    if (RES) { ctx.textAlign = 'center'; txt('+' + RES.souls + ' Seelen', W / 2, y, 20, '#b78cff'); RES.ach.forEach((n, i) => txt('Erfolg freigeschaltet: ' + n, W / 2, y + 26 + i * 24, 16, '#ffd24a')); y += 26 + RES.ach.length * 24; }
+    if (RES) { ctx.textAlign = 'center'; txt('+' + RES.souls + ' Seelen', W / 2, y, 20, '#b78cff'); if (RES.dub) { y += 26; txt('+' + RES.dub + ' Dublonen f\u00fcr den Sieg!', W / 2, y, 20, '#ffd24a'); } RES.ach.forEach((n, i) => txt('Erfolg freigeschaltet: ' + n, W / 2, y + 26 + i * 24, 16, '#ffd24a')); y += 26 + RES.ach.length * 24; }
     if (RS.loot && RS.loot.length) { ctx.textAlign = 'center'; txt('Beute dieses Runs \u2013 jetzt im Lager:', W / 2, y + 4, 16, '#f1e4d2'); RS.loot.slice(0, 5).forEach((it, i) => txt(it.name, W / 2, y + 28 + i * 22, 16, IRAR[it.rar].c)); y += 34 + Math.min(5, RS.loot.length) * 22; }
     ctx.textAlign = 'center'; txt('R oder Tippen: zurück zum Hauptmenü', W / 2, Math.min(H - 20, y + 12), 16, '#f1e4d2');
   }
