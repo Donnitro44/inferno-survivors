@@ -178,11 +178,11 @@ function drawOrb(x, y, k, b){
   }
   ctx.drawImage(ORB[ok], x - 30, y - 54 + b, 60, 64);
 }
-function fireSprite(cc){
-  const fc = cc !== undefined ? cc : fxCol(), fr = Math.floor(A * 20) % 6, key = fr + (fc || '') + '@' + GR;
+function fireSprite(cc, s){
+  const fc = cc !== undefined ? cc : fxCol(), fr = Math.floor(A * 20) % 6, R = Math.min(5, Math.ceil(GR * (s || 1) * 2) / 2), key = fr + (fc || '') + '@' + R;
   if (!FBS[key]) {
-    const c = hiCanvas(72, 72);
-    const g = c.getContext('2d'); const pc = ctx; ctx = g; g.scale(GR, GR); g.translate(40, 36);
+    const c = hiCanvas(72, 72, R);
+    const g = c.getContext('2d'); const pc = ctx; ctx = g; g.scale(R, R); g.translate(40, 36);
     fireball(0, 0, fr / 6 * 0.628);
     if (fc) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.6; g.fillStyle = fc; g.fillRect(0, 0, c.width, c.height); }
     ctx = pc; FBS[key] = c;
@@ -2707,8 +2707,8 @@ function drawProj(b){
     ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(14, 0); ctx.lineCap = 'round';
     ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = '#8a5a2a'; ctx.stroke();
     poly([[12, -5], [27, 0], [12, 5]], '#cfd6e0', 3); ell(9, 0, 2.5, 3.5, '#c4161c', 1);
-  } else if (b.look === 'meteor') { ctx.rotate(b.a); ctx.scale(2.2, 2.2); ctx.drawImage(fireSprite(), -40, -36, 72, 72); }
-  else { ctx.rotate(b.a); ctx.scale(1.4, 1.4); ctx.drawImage(fireSprite(), -40, -36, 72, 72); }
+  } else if (b.look === 'meteor') { ctx.rotate(b.a); ctx.scale(2.2, 2.2); ctx.drawImage(fireSprite(undefined, 2.2 * Math.max(1, ZM)), -40, -36, 72, 72); }
+  else { ctx.rotate(b.a); ctx.scale(1.4, 1.4); ctx.drawImage(fireSprite(undefined, 1.4 * Math.max(1, ZM)), -40, -36, 72, 72); }
 }
 function drawOrbit(look, p){
   if (look === 'dagger') { ctx.rotate(A * 10); poly([[0, -14], [4, -1], [0, 3], [-4, -1]], '#cfd6e0', 2.5); ell(0, 7, 2.5, 4, '#6b4a2a', 2); }
@@ -2979,7 +2979,7 @@ function menuButtons(){
   } else {
     if (menu === 'name') { const y0 = H * 0.42 + 70; add('Weiter', startName, y0); add('Zurück', () => { menu = 'main'; NI.blur(); }, y0 + bh + gap); }
     else if (menu === 'diff') { const y0 = Math.max(H * 0.3, 140); DIFFS.forEach((d, i) => add(d[0] + ' (' + d[1] + ' %)', () => { setDiff(i); if (!TEST.on) { menu = 'world'; sel = false; } }, y0 + i * (bh + gap), { dc: d[2], cur: i === DI, fire: i === 3 })); add('Zurück', () => { menu = 'main'; }, y0 + 4 * (bh + gap) + 10); }
-    else if (menu === 'world') { const y0 = Math.max(H * 0.3, 140); ['over', 'hell'].forEach((w, i) => add(CAMP[w].name + ' \u2013 ' + CAMP[w].desc, () => setWorld(w), y0 + i * (bh + gap), { cur: w === WORLD })); add('Zur\u00fcck', () => { menu = 'diff'; }, y0 + 2 * (bh + gap) + 10); }
+    else if (menu === 'world') { const y0 = Math.max(H * 0.3, 140); ['over', 'hell'].forEach((w, i) => add(CAMP[w].name, () => setWorld(w), y0 + i * (bh + gap), { cur: w === WORLD })); add('Zur\u00fcck', () => { menu = 'diff'; }, y0 + 2 * (bh + gap) + 10); }
     else add('Zurück zum Menü', () => { menu = 'main'; }, H * 0.6);
   }
   return out;
@@ -4186,7 +4186,7 @@ function drawPreview(it, cx, by, ph){
     const c = CL.find(k => k.name === it.cls), sc = Math.round(Math.min(0.9, (ph - 18) / 118) * 100) / 100;
     drawSpr(it.draw || c.draw, cx, by - 8, sc, false, { tint: it.draw ? undefined : it.tint, ph: 0 });
   } else if (it.cat === 'Effekte') {
-    ctx.save(); ctx.translate(cx - 12, my); ctx.rotate(-0.4); ctx.scale(1.5, 1.5); ctx.drawImage(fireSprite(it.col), -40, -36, 72, 72); ctx.restore();
+    ctx.save(); ctx.translate(cx - 12, my); ctx.rotate(-0.4); ctx.scale(1.5, 1.5); ctx.drawImage(fireSprite(it.col, 1.5), -40, -36, 72, 72); ctx.restore();
     ctx.beginPath(); ctx.moveTo(cx + 18, my - 30); ctx.lineTo(cx + 30, my - 10); ctx.lineTo(cx + 20, my); ctx.lineTo(cx + 34, my + 26);
     ctx.lineJoin = 'round'; ctx.lineWidth = 7; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = it.col; ctx.stroke();
   } else if (it.cat === 'Spuren') {
@@ -4747,17 +4747,27 @@ function drawLavaLake(w, x, y){
 const FTILE = {};
 function drawFloorTile(n, cx, cy){
   if (typeof document === 'undefined' || !mainCtx.createPattern) return false;
-  let f = FTILE[n];
-  if (!f) { let t = null; try { t = makeFloorTile(n); } catch (e) { t = null; } f = FTILE[n] = { pat: t ? mainCtx.createPattern(t, 'repeat') : null }; }
+  // Schärfe: erst sofort die einfache Kachel (1x), die scharfe (R) entsteht danach in kleinen Häppchen (max. 4 ms pro Bild)
+  const mkF = t => ({ pat: t ? mainCtx.createPattern(t, 'repeat') : null, r: t ? t.width / 512 : 1 });
+  const R = GR >= 1.75 ? 2 : GR > 1.2 ? 1.5 : 1, key = n + '@' + R, k1 = n + '@1';
+  if (!FTILE[k1]) { let t = null; try { t = makeFloorTile(n, 1); } catch (e) { t = null; } FTILE[k1] = mkF(t); }
+  let f = FTILE[key];
+  if (!f) { try { f = FTILE[key] = { it: floorGen(n, R) }; } catch (e) { f = FTILE[key] = mkF(null); } }
+  if (f.it) {
+    const t0 = performance.now();
+    try { while (performance.now() - t0 < 4) { const q = f.it.next(); if (q.done) { f = FTILE[key] = mkF(q.value); break; } } } catch (e) { f = FTILE[key] = mkF(null); }
+    if (f.it || !f.pat) f = FTILE[k1];
+  }
   if (!f.pat) return false;
   const TS = 512, ox = ((cx % TS) + TS) % TS, oy = ((cy % TS) + TS) % TS;
-  ctx.save(); ctx.translate(-ox, -oy); ctx.fillStyle = f.pat; ctx.fillRect(0, 0, W + TS, H + TS); ctx.restore();
+  ctx.save(); ctx.translate(-ox, -oy); ctx.scale(1 / f.r, 1 / f.r); ctx.fillStyle = f.pat; ctx.fillRect(0, 0, (W + TS) * f.r, (H + TS) * f.r); ctx.restore();
   return true;
 }
-function makeFloorTile(n){
-  const TS = 512, cv2 = document.createElement('canvas'); cv2.width = cv2.height = TS;
+function makeFloorTile(n, R){ const it = floorGen(n, R); let r; do r = it.next(); while (!r.done); return r.value; }
+function* floorGen(n, R){ // erzeugt die Kachel Zeile für Zeile, damit die scharfe Fassung im Hintergrund entstehen kann
+  const TS = 512, RS = Math.round(TS * R), cv2 = document.createElement('canvas'); cv2.width = cv2.height = RS; R = RS / TS;
   const g = cv2.getContext('2d'); if (!g || !g.createImageData || !g.putImageData) return null;
-  const img = g.createImageData(TS, TS), D = img.data;
+  const img = g.createImageData(RS, RS), D = img.data;
   let seed = n * 9973 + 17; const rr = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -4766,45 +4776,45 @@ function makeFloorTile(n){
   const mkL = G => { const L = new Float32Array(G * G); for (let k = 0; k < G * G; k++) L[k] = rr(); return L; };
   const vn = (x, y, L, G) => { const fx = x * G / TS, fy = y * G / TS, ix = fx | 0, iy = fy | 0, tx = fx - ix, ty = fy - iy, sx = tx * tx * tx * (tx * (tx * 6 - 15) + 10), sy = ty * ty * ty * (ty * (ty * 6 - 15) + 10), i0 = ix % G, i1 = (ix + 1) % G, j0 = (iy % G) * G, j1 = ((iy + 1) % G) * G, a = L[j0 + i0], b = L[j0 + i1], c = L[j1 + i0], d = L[j1 + i1]; return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy; };
   if (n === 5 || n === 8) {
-    const L1 = mkL(6), L2 = mkL(12), L3 = mkL(24), L4 = mkL(48), LA = mkL(5), WX = mkL(4), WY = mkL(4), HM = new Float32Array(TS * TS);
-    for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) { const wx = (x + (vn(x, y, WX, 4) - 0.5) * 90 + TS) % TS, wy = (y + (vn(x, y, WY, 4) - 0.5) * 90 + TS) % TS; HM[y * TS + x] = vn(wx, wy, L1, 6) * 0.42 + Math.abs(vn(wx, wy, L2, 12) - 0.5) * 2 * 0.24 + vn(wx, wy, L3, 24) * 0.2 + vn(x, y, L4, 48) * 0.14; }
+    const L1 = mkL(6), L2 = mkL(12), L3 = mkL(24), L4 = mkL(48), LA = mkL(5), WX = mkL(4), WY = mkL(4), HM = new Float32Array(RS * RS), DR = Math.max(1, Math.round(2 * R));
+    for (let Y = 0; Y < RS; Y++) for (let X = 0; X < RS; X++) { if (!X) yield; const x = X / R, y = Y / R, wx = (x + (vn(x, y, WX, 4) - 0.5) * 90 + TS) % TS, wy = (y + (vn(x, y, WY, 4) - 0.5) * 90 + TS) % TS; HM[Y * RS + X] = vn(wx, wy, L1, 6) * 0.42 + Math.abs(vn(wx, wy, L2, 12) - 0.5) * 2 * 0.24 + vn(wx, wy, L3, 24) * 0.2 + vn(x, y, L4, 48) * 0.14; }
     const mt = n === 8, R1 = hex(mt ? '#464a50' : '#241d1b'), R2 = hex(mt ? '#8c9096' : '#4a3f3a'), ASH = hex(mt ? '#eef2f6' : '#5e5854'), RED = hex(mt ? '#3e4a3a' : '#3a1812');
-    for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) {
-      const h = HM[y * TS + x], sh = (HM[((y + TS - 2) % TS) * TS + (x + TS - 2) % TS] - HM[((y + 2) % TS) * TS + (x + 2) % TS]) * 3.6;
+    for (let Y = 0; Y < RS; Y++) for (let X = 0; X < RS; X++) { if (!X) yield; const x = X / R, y = Y / R;
+      const h = HM[Y * RS + X], sh = (HM[((Y + RS - DR) % RS) * RS + (X + RS - DR) % RS] - HM[((Y + DR) % RS) * RS + (X + DR) % RS]) * 3.6;
       let r = R1[0] + (R2[0] - R1[0]) * h, gg = R1[1] + (R2[1] - R1[1]) * h, b = R1[2] + (R2[2] - R1[2]) * h;
       const av = vn(x, y, LA, 5) * 0.6 + vn(x, y, L3, 24) * 0.4;
       if (av > (mt ? 0.64 : 0.6)) { const t = Math.min(mt ? 0.9 : 0.55, (av - (mt ? 0.64 : 0.6)) * (mt ? 6 : 3)); r += (ASH[0] - r) * t; gg += (ASH[1] - gg) * t; b += (ASH[2] - b) * t; }
       if (h < 0.36) { const t = Math.min(0.5, (0.36 - h) * 2.5); r += (RED[0] - r) * t; gg += (RED[1] - gg) * t; b += (RED[2] - b) * t; }
-      let k = 1 + sh; k = k < 0.72 ? 0.72 : k > 1.32 ? 1.32 : k; k *= 0.93 + hn(x, y) * 0.14;
-      const i4 = (y * TS + x) * 4; D[i4] = r * k; D[i4 + 1] = gg * k; D[i4 + 2] = b * k; D[i4 + 3] = 255;
+      let k = 1 + sh; k = k < 0.72 ? 0.72 : k > 1.32 ? 1.32 : k; k *= 0.93 + hn(X, Y) * 0.14;
+      const i4 = (Y * RS + X) * 4; D[i4] = r * k; D[i4 + 1] = gg * k; D[i4 + 2] = b * k; D[i4 + 3] = 255;
     }
   } else if (n === 4 || n === 6 || n === 7 || (n >= 9 && n <= 11)) {
     const calm = n === 6 || n >= 9;
     const L1 = mkL(8), L2 = mkL(16), L3 = mkL(32), LM = mkL(6);
     const PALM = { 4: ['#2a2416', '#40382a', '#3e4e22', '#18160c'], 6: ['#28441e', '#305226', '#355a2a', '#26401c'], 7: ['#b88e54', '#dcbc7c', '#c89a5e', '#a07a44'], 9: ['#232a1c', '#2c3424', '#30391f', '#1e2418'], 10: ['#4a4426', '#565030', '#5c5634', '#443e22'], 11: ['#383e42', '#444a4c', '#4a5052', '#32383c'] }[n], A1 = hex(PALM[0]), A2 = hex(PALM[1]), MO = hex(PALM[2]), WE = hex(PALM[3]);
-    for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) {
+    for (let Y = 0; Y < RS; Y++) for (let X = 0; X < RS; X++) { if (!X) yield; const x = X / R, y = Y / R;
       const v2 = vn(x, y, L2, 16), v3 = vn(x, y, L3, 32), nn = vn(x, y, L1, 8) * 0.5 + v2 * 0.32 + v3 * 0.18, mm = vn(x, y, LM, 6) * 0.65 + v2 * 0.25 + v3 * 0.1;
       let r = A1[0] + (A2[0] - A1[0]) * nn, gg = A1[1] + (A2[1] - A1[1]) * nn, b = A1[2] + (A2[2] - A1[2]) * nn;
       if (!calm && mm > 0.57) { const t = Math.min(1, (mm - 0.57) * 4.5); r += (MO[0] - r) * t; gg += (MO[1] - gg) * t; b += (MO[2] - b) * t; }
       if (!calm && nn < 0.34) { const t = Math.min(1, (0.34 - nn) * 3); r += (WE[0] - r) * t; gg += (WE[1] - gg) * t; b += (WE[2] - b) * t; }
-      let k = calm ? 0.975 + hn(x, y) * 0.05 : 0.95 + hn(x, y) * 0.1; if (n === 7) k *= 1 + 0.07 * Math.sin(x * 0.045 + y * 0.12 + v2 * 9); const i4 = (y * TS + x) * 4; D[i4] = r * k; D[i4 + 1] = gg * k; D[i4 + 2] = b * k; D[i4 + 3] = 255;
+      let k = calm ? 0.975 + hn(X, Y) * 0.05 : 0.95 + hn(X, Y) * 0.1; if (n === 7) k *= 1 + 0.07 * Math.sin(x * 0.045 + y * 0.12 + v2 * 9); const i4 = (Y * RS + X) * 4; D[i4] = r * k; D[i4 + 1] = gg * k; D[i4 + 2] = b * k; D[i4 + 3] = 255;
     }
   } else {
     const cfg = { 2: { g: 10, cols: ['#2e2838', '#352d42', '#292332'], edge: '#120e16', bev: 0.16 }, 3: { g: 5, cols: ['#3e5a70', '#456278', '#38546a'], edge: '#d6efff', bev: 0.1 }, 5: { g: 5, cols: ['#3c1a14', '#46221a', '#361610'], edge: '#e8742a', bev: 0.12 }, 12: { g: 9, cols: ['#3a3b42', '#3e3f46', '#37383f'], edge: '#1e2a18', bev: 0.07 } }[n];
     if (!cfg) return null;
     const G = cfg.g, cs = TS / G, NPt = G * G, PX = new Float32Array(NPt), PY = new Float32Array(NPt), PC = new Uint8Array(NPt), PK = new Float32Array(NPt), cols = cfg.cols.map(hex), ED = hex(cfg.edge), GL = hex('#a02a10'), bev = cfg.bev;
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const q = j * G + i; PX[q] = (i + 0.15 + rr() * 0.7) * cs; PY[q] = (j + 0.15 + rr() * 0.7) * cs; PC[q] = Math.floor(rr() * 3); PK[q] = 0.9 + rr() * 0.2; }
-    for (let y = 0; y < TS; y++) { const cj = (y / cs) | 0; for (let x = 0; x < TS; x++) {
+    for (let Y = 0; Y < RS; Y++) { const y = Y / R, cj = (y / cs) | 0; for (let X = 0; X < RS; X++) { if (!X) yield; const x = X / R;
       const ci = (x / cs) | 0; let d1 = 1e9, d2 = 1e9, bq = 0, bx = 0, by = 0;
       for (let dj = -1; dj <= 1; dj++) { const jj = cj + dj, jw = (jj + G) % G, oy = jj < 0 ? -TS : jj >= G ? TS : 0; for (let di = -1; di <= 1; di++) { const ii = ci + di, q = jw * G + (ii + G) % G, px = PX[q] + (ii < 0 ? -TS : ii >= G ? TS : 0), py = PY[q] + oy, ddx = px - x, ddy = py - y, d = ddx * ddx + ddy * ddy; if (d < d1) { d2 = d1; d1 = d; bq = q; bx = px; by = py; } else if (d < d2) d2 = d; } }
       const e = Math.sqrt(d2) - Math.sqrt(d1), cc = cols[PC[bq]]; let r = cc[0], gg = cc[1], b = cc[2], s2 = ((bx - x) + (by - y)) / cs; s2 = s2 < -1 ? -1 : s2 > 1 ? 1 : s2; let k = PK[bq] * (1 + bev * s2);
       if (n === 5) { if (e < 2.2) { r = ED[0]; gg = ED[1]; b = ED[2]; k = 1; } else if (e < 9) { const t = (1 - (e - 2.2) / 6.8) * 0.6; r += (GL[0] - r) * t; gg += (GL[1] - gg) * t; b += (GL[2] - b) * t; } }
       else if (n === 3) { if (e < 1.5) { r += (ED[0] - r) * 0.75; gg += (ED[1] - gg) * 0.75; b += (ED[2] - b) * 0.75; k = 1; } else if ((x * 0.7 + y + PX[bq] * 3) % 46 < 1.6) k *= 1.12; }
       else if (e < 2.6) { r = ED[0]; gg = ED[1]; b = ED[2]; k = 1; }
-      k *= 0.97 + hn(x, y) * 0.06; const i4 = (y * TS + x) * 4; D[i4] = r * k; D[i4 + 1] = gg * k; D[i4 + 2] = b * k; D[i4 + 3] = 255;
+      k *= 0.97 + hn(X, Y) * 0.06; const i4 = (Y * RS + X) * 4; D[i4] = r * k; D[i4 + 1] = gg * k; D[i4 + 2] = b * k; D[i4 + 3] = 255;
     } }
   }
-  g.putImageData(img, 0, 0);
+  g.putImageData(img, 0, 0); g.setTransform(R, 0, 0, R, 0, 0);
   const wrap = fn => { for (const dx of [-TS, 0, TS]) for (const dy of [-TS, 0, TS]) fn(dx, dy); };
   const prev = ctx; ctx = g;
   try {
