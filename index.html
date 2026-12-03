@@ -430,6 +430,8 @@ const PV = {
 function rollRar(){ let r = Math.random() * 100; for (let i = 0; i < 4; i++) { r -= RAR[i].w; if (r < 0) return i; } return 0; }
 
 let LOOT = [], LOOTMSG = null, LOOTPOP = null, LSEL = null, lpg = 0, SACQ = [];
+// Spiel-Balance (03.12.2026): weniger Gegner, langsamere Level-Ups. cap = max. Gegner (früh/spät), sp0/spD/spMin = Abstand der Schübe, spN = Sekunden pro Zusatz-Gegner je Schub, wave = max. Elite-Welle, hp = Leben normaler Gegner
+const BAL = { cap: 220, cap2: 300, sp0: 1.2, spD: 0.006, spMin: 0.25, spN: 45, wave: 30, hp: 1.15 };
 let P, E, B, F, t, kills, over, spawnT, fireT, A = 0, S, Z, N, xp, lvl, pend, choice, O, T, shake = 0, EB, TG, bossT, bossMsg = 0, bossName = '', sel = true, cls = null, FZ = [], PS = {}, menu = 'main', MX = -1, MY = -1, fpsV = 60, lastScore = null, paused = false, EZ = [], waveT = 150, RS = { bk: {}, lh: 0, nh: 0, leg: 0 }, TRL = [], RES = null, shopCat = 0, pg = 0, toast = '', toastT = 0, TFL = '#ff7a1f', gapA = 0, gapW = 0, gapT = 0, gapCd = 15, confirmIt = null, DU = [], OB = {}, vic = false, FX = { hs: 0, sm: 0, zp: 0, fl: 0, bn: 0 }, DBS = [], DEB = [], CHS = [], TOR = [], QK = [], MN = [], HO = [], GU = [], DL = [], DS = {}, MI = [], CP = [], SL = [], GFX = [], SPL = [];
 function reset(){
   P = { x: 0, y: 0, hp: 100, max: 100, hit: 0, f: 1 };
@@ -443,7 +445,7 @@ function reset(){
 reset();
 
 function spawn(){
-  if (E.length > (teff() > 360 ? 520 : 400)) return;
+  if (E.length > (teff() > 360 ? BAL.cap2 : BAL.cap)) return;
   for (let k = 0; k < 6; k++) {
     const a = Math.random() * 6.283, hw = W / ZM / 2, hh = H / ZM / 2 + 30, d = Math.min(hw / Math.max(0.01, Math.abs(Math.cos(a))), hh / Math.max(0.01, Math.abs(Math.sin(a)))) + 70, x = P.x + Math.cos(a) * d, y = P.y + Math.sin(a) * d;
     if (inWall(x, y, 20) || (gapT > 0 && Math.abs(Math.atan2(Math.sin(a - gapA), Math.cos(a - gapA))) < gapW)) continue;
@@ -501,7 +503,7 @@ function updateOrbs(dt){
   }
   O = O.filter(o => !o.dead);
 }
-function need(){ return Math.round(5 + lvl * 3 + lvl * lvl * 0.35); }
+function need(){ return Math.round(8 + lvl * 4.5 + lvl * lvl * 0.5); }
 // Fortschrittszeit: hängt am Höllenkreis (je Kreis max. 240 s Wachstum), im Endlos-Modus wieder an der Zeit
 function teff(){ return OB.ph === 'endless' ? 1200 + (t - (OB.wt || t)) : (OB.si || 0) * 240 + Math.min(OB.ct || 0, 240); }
 function hpMul(){ const e = teff(); return DIFF * (1 + e / 90 + Math.pow(e / 200, 2) + Math.max(0, e - 1200) * 0.15); }
@@ -1570,7 +1572,7 @@ function spawnWave(){
   sfx('wave');
   waveT = teff() > 360 ? 35 + Math.random() * 15 : 55 + Math.random() * 20;
   const wg = Math.random() * 6.283;
-  const n = Math.min(50, 10 + Math.floor(teff() / 25));
+  const n = Math.min(BAL.wave, 10 + Math.floor(teff() / 25));
   for (let i = 0; i < n; i++) {
     const a = i / n * 6.283, x = P.x + Math.cos(a) * 460, y = P.y + Math.sin(a) * 460;
     if (inWall(x, y, 20) || Math.abs(Math.atan2(Math.sin(a - wg), Math.cos(a - wg))) < 0.4) continue;
@@ -2867,7 +2869,7 @@ function selRects(){
 function drawSelect(){
   ctx.fillStyle = 'rgba(10,2,4,0.85)'; ctx.fillRect(0, 0, W, H);
   const R = selRects(); ctx.textAlign = 'center';
-  txt('WÄHLE DEINE KLASSE', W / 2, Math.max(36, R[0].y - 22), 32, '#ffd24a');
+  txt('WÄHLE DEINE KLASSE', W / 2, Math.max(36, R[0].y - 22), Math.min(32, W / 12), '#ffd24a');
   R.forEach((c, i) => {
     const k = CL[i], big = c.h > 200, mx = c.x + c.w / 2;
     ctx.fillStyle = '#2b1b24'; ctx.fillRect(c.x, c.y, c.w, c.h);
@@ -3781,7 +3783,7 @@ function drawLoot(cx, cy){
 }
 function drawLootMsg(){
   if (!LOOTMSG) return; const it = LOOTMSG.it, c = IRAR[it.rar].c; ctx.textAlign = 'center'; ctx.globalAlpha = Math.min(1, LOOTMSG.t);
-  txt(it.rar === 4 ? 'EINZIGARTIGER GEGENSTAND!' : 'SET-GEGENSTAND!', W / 2, H * 0.22, 26, c); txt(it.name, W / 2, H * 0.22 + 30, 20, '#ffffff'); ctx.globalAlpha = 1; ctx.textAlign = 'left';
+  bigMsg(it.rar === 4 ? 'EINZIGARTIGER GEGENSTAND!' : 'SET-GEGENSTAND!', H * 0.16, 24, c, LOOTMSG.t, it.name);
 }
 function drawItemInfo(it, mx, my, mw){
   const c = IRAR[it.rar].c, d = itemDef(it);
@@ -4136,7 +4138,7 @@ function drawListScreen(){
 
 // ---------- Zoom (Mausrad, +/−, Buttons, Zwei-Finger-Geste) ----------
 let ZM = OPT.zoom || (Math.min(innerWidth, innerHeight) < 600 ? 0.6 : 1), zoomT = 0;
-function setZoom(z){ ZM = Math.max(0.5, Math.min(1.5, z)); OPT.zoom = Math.round(ZM * 100) / 100; saveJ('inferno-settings', OPT); zoomT = A + 1.2; }
+function setZoom(z){ ZM = Math.max(0.35, Math.min(1.5, z)); OPT.zoom = Math.round(ZM * 100) / 100; saveJ('inferno-settings', OPT); zoomT = A + 1.2; }
 function zoomBtns(){ return [{ x: W - 60, y: 60, w: 48, h: 36, label: '+', f: 1.15 }, { x: W - 60, y: 102, w: 48, h: 36, label: '−', f: 1 / 1.15 }]; }
 addEventListener('wheel', e => { if (menu || sel) return; setZoom(ZM * (e.deltaY > 0 ? 1 / 1.1 : 1.1)); }, { passive: true });
 const PTR = new Map(); let pinch0 = 0, pinchZ = 1;
@@ -4472,7 +4474,7 @@ function stageTxt(){ return CAMP[WORLD].word + ' ' + ((OB.si || 0) + 1) + '/' + 
 const MOBN = [['Imp', 'Knochenmann'], ['Spinnling', 'Schatten'], ['Eisirrlicht', 'Frostelementar'], ['Giftschleim', 'Seuchenzombie'], ['Höllenhund', 'Dämonenkrieger'], ['Goblin', 'Ork'], ['Sandskorpion', 'W\u00fcstenmumie'], ['Harpyie', 'Bergtroll'], ['Wolf', 'Pilzling'], ['Gnoll', 'Zentaur'], ['Wasserleiche', 'Riesenkrabbe'], ['Bandit', 'Wasserspeier']];
 function mkMob(x, y, big){
   const m = CIRC[OB.n - 1].mobs[big ? 1 : 0];
-  return { x, y, k: big ? 1 : 0, nm: (MOBN[OB.n - 1] || MOBN[0])[big ? 1 : 0], draw: m.draw, tint: m.tint, hp: m.hp * 0.75 * hpMul(), dmg: m.dmg * dmgMul(), sp: m.sp + Math.random() * 25 + Math.min(teff() * 0.2, 50), sc: m.sc, xv: m.xp, fl: 0 };
+  return { x, y, k: big ? 1 : 0, nm: (MOBN[OB.n - 1] || MOBN[0])[big ? 1 : 0], draw: m.draw, tint: m.tint, hp: m.hp * 0.75 * BAL.hp * hpMul(), dmg: m.dmg * dmgMul(), sp: m.sp + Math.random() * 25 + Math.min(teff() * 0.2, 50), sc: m.sc, xv: m.xp, fl: 0 };
 }
 // ---------- Kreis 5 im Stil von Akt 4: Lavaseen, Glutrisse, Pentagramme, Knochen ----------
 function overDeco(k, x, y, h){
@@ -5638,8 +5640,8 @@ function update(dt){
   else { gapCd -= dt; if (gapCd <= 0) { gapA = Math.random() * 6.283; gapW = 0.7 + Math.random() * 0.3; gapT = 6 + Math.random() * 3; gapCd = 10 + Math.random() * 10; } }
   spawnT -= dt; if (TEST.on && !TEST.sp) spawnT = 1;
   if (spawnT <= 0) {
-    spawnT = Math.max(0.12, 0.9 - teff() * 0.008);
-    const n = 1 + Math.floor(teff() / 30);
+    spawnT = Math.max(BAL.spMin, BAL.sp0 - teff() * BAL.spD);
+    const n = 1 + Math.floor(teff() / BAL.spN);
     for (let i = 0; i < n; i++) spawn();
   }
 
@@ -5693,6 +5695,17 @@ function update(dt){
 function txt(s, x, y, size, fill){
   ctx.font = 'bold ' + size + 'px Georgia, serif'; ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.lineJoin = 'round';
   ctx.strokeText(s, x, y); ctx.fillStyle = fill; ctx.fillText(s, x, y);
+}
+// Ankündigung fürs Handy: Größe passt sich der Breite an, lange Sätze brechen um, dunkles Band dahinter. sub = kleine zweite Zeile. Gibt die Unterkante zurück.
+function bigMsg(s, y, size, fill, al, sub){
+  const sz = Math.round(Math.min(size, W / 16)), ss = Math.round(Math.min(15, W / 26)), lh = sz * 1.18;
+  ctx.font = 'bold ' + sz + 'px Georgia, serif'; const L = wrapLines(s, W - 36);
+  ctx.font = 'bold ' + ss + 'px Georgia, serif'; const L2 = sub ? wrapLines(sub, W - 36) : [];
+  const top = y - sz, h = L.length * lh + L2.length * ss * 1.25 + 14;
+  ctx.globalAlpha = Math.min(1, al) * 0.55; ctx.fillStyle = '#0a0204'; ctx.fillRect(0, top - 6, W, h); ctx.globalAlpha = Math.min(1, al);
+  ctx.textAlign = 'center'; L.forEach((l, i) => txt(l, W / 2, y + i * lh, sz, fill));
+  let yy = y + (L.length - 1) * lh + ss * 1.4; L2.forEach((l, i) => txt(l, W / 2, yy + i * ss * 1.25, ss, '#f1e4d2'));
+  ctx.globalAlpha = 1; ctx.textAlign = 'left'; return top - 6 + h;
 }
 
 function draw(){
@@ -5799,9 +5812,10 @@ function draw(){
   }
   if (OB.ph === 'trans') { const al = OB.tt > 3 ? 4 - OB.tt : OB.tt / 3; ctx.fillStyle = 'rgba(0,0,0,' + Math.max(0, Math.min(1, al)) + ')'; ctx.fillRect(0, 0, W, H); }
   drawLootMsg();
-  if (EVO) { ctx.textAlign = 'center'; ctx.globalAlpha = Math.min(1, EVO.t * 1.5); const sz = 24 + (EVO.tr >= 4 ? 6 : 0) + Math.max(0, (EVO.t - 2.3)) * 30; txt(EVO.name + (EVO.tr >= 4 ? ' \u2013 MEISTERSCHAFT!' : ' ' + TNAME[EVO.tr] + '!'), W / 2, H * 0.3, sz, TCOL[EVO.tr]); txt('Stufe ' + EVO.l + ' \u00b7 der Skill wird imposanter', W / 2, H * 0.3 + 26, 15, '#f1e4d2'); ctx.globalAlpha = 1; ctx.textAlign = 'left'; }
-  if (bossMsg > 0) { ctx.textAlign = 'center'; ctx.globalAlpha = Math.min(1, bossMsg); txt('ACHTUNG: ' + bossName + ' naht!', W / 2, 70, 26, '#ff5a3a'); ctx.globalAlpha = 1; ctx.textAlign = 'left'; }
-  if (OB.msg > 0) { ctx.textAlign = 'center'; ctx.globalAlpha = Math.min(1, OB.msg); txt(OB.txt, W / 2, H * 0.3, Math.min(30, W / 16), '#ffd24a'); ctx.globalAlpha = 1; ctx.textAlign = 'left'; }
+  if (bossMsg > 0) bigMsg('ACHTUNG: ' + bossName + ' naht!', 84, 24, '#ff5a3a', bossMsg);
+  let msgY = H * 0.28;
+  if (OB.msg > 0) msgY = bigMsg(OB.txt, msgY, 26, '#ffd24a', OB.msg) + 30;
+  if (EVO) bigMsg(EVO.name + (EVO.tr >= 4 ? ' – MEISTERSCHAFT!' : ' ' + TNAME[EVO.tr] + '!'), msgY, 24 + (EVO.tr >= 4 ? 4 : 0) + Math.max(0, (EVO.t - 2.3)) * 20, TCOL[EVO.tr], EVO.t * 1.5, 'Stufe ' + EVO.l + ' · der Skill wird imposanter');
   if (FX.bn > 0) { const al = Math.min(1, FX.bn * 1.5), s2 = 1 + Math.max(0, FX.bn - 2.2) * 0.8; ctx.globalAlpha = al; ctx.textAlign = 'center'; txt('BESIEGT!', W / 2, H * 0.2, Math.round(Math.min(48, W / 9) * s2), '#ffd24a'); txt(FX.bs, W / 2, H * 0.2 + 30, Math.min(20, W / 20), '#f1e4d2'); if (FX.first) txt('Erstmals bezwungen!', W / 2, H * 0.2 + 56, 16, '#ff9a3a'); ctx.globalAlpha = 1; ctx.textAlign = 'left'; }
   drawObjHud();
   if (choice) drawChoice();
