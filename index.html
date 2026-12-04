@@ -1283,8 +1283,8 @@ function drawChoice(){
     const nm = q.u === 'pv' ? PV[q.k].name : SK[q.k].name;
     const lv = q.u === 'new' ? 'NEUER SKILL' : q.u === 'pv' ? 'PASSIV · Stufe ' + (PS[q.k] || 0) + ' → ' + ((PS[q.k] || 0) + 1) : 'Stufe ' + S[q.k].lvl + ' → ' + (S[q.k].lvl + 1);
     const lc = q.u === 'new' ? '#7cff9a' : q.u === 'pv' ? '#ffb23a' : '#d9c4ff';
-    const upg = q.u !== 'new' && q.u !== 'pv'; // Verbesserung: Wert groß und golden, z. B. „+30 % Schaden“
-    const info = w => q.u === 'pv' ? wrapLines(PV[q.k].t(m), w) : q.u === 'new' ? wrapLines(SK[q.k].desc, w).concat(['Startschaden ×' + m.toFixed(1).replace('.', ',')]) : [UP[q.u].t(m)];
+    const upg = q.u !== 'pv'; // Upgrade und neuer Skill: Wert groß und golden, z. B. „+30 % Schaden“ bzw. „Startschaden ×1,4“ (neue Skills ohne Beschreibung, Wunsch 04.12.2026)
+    const info = w => q.u === 'pv' ? wrapLines(PV[q.k].t(m), w) : q.u === 'new' ? ['Startschaden ×' + m.toFixed(1).replace('.', ',')] : [UP[q.u].t(m)];
     if (big) {
       const ir = c.h >= 300 ? 42 : 34, iy = c.y + bh + 12 + ir, ny = iy + ir + 30, ty = ny + 52;
       skIcon(q, mx, iy, ir);
