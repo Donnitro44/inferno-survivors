@@ -1216,13 +1216,6 @@ const ICON = {
   pv_cd: ['#2a2a34', () => icHour()],
   pv_crit: ['#3a0a10', () => { ell(0, 0, 32, 32, icG('#f1e4d2'), 4); ell(0, 0, 21, 21, icG('#e0243a'), 3.5); ell(0, 0, 10, 10, icG('#f1e4d2'), 3); ctx.beginPath(); ctx.moveTo(0, -42); ctx.lineTo(0, -14); ctx.moveTo(0, 42); ctx.lineTo(0, 14); ctx.moveTo(-42, 0); ctx.lineTo(-14, 0); ctx.moveTo(42, 0); ctx.lineTo(14, 0); icSt(3, icG('#ffd24a')); }]
 };
-// Kleine Plakette für Verbesserungen: Schaden, Abklingzeit, Anzahl, Reichweite
-const UPIC = {
-  d: () => icR(-8, 8, 0.785, () => icSword(44, 9, icG('#e0e4ec'))),
-  cd: () => icHour(),
-  n: () => icPlus(0, 0, 2.7, icG('#7cff9a')),
-  a: () => { ell(0, 0, 12, 12, icG('#bfe6ff'), 4); for (let i = 0; i < 4; i++) icR(0, 0, i * Math.PI / 2, () => poly([[-12, -18], [12, -18], [0, -36]], icG('#bfe6ff'), 4)); }
-};
 // Medaillon mit Symbol. q = Karte aus buildChoice, r = Radius in Spiel-Pixeln. Wird einmal gezeichnet und zwischengespeichert (ICC).
 const ICC = {};
 function skIcon(q, x, y, r){
@@ -1253,8 +1246,6 @@ function iconCanvas(q, id, r){
   ctx.restore();
   // Funkeln auf dem Ring ab Selten
   if (q.r >= 2) { const fx = x + r * 0.64, fy = y - r * 0.64, k = r * 0.2; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(fx, fy - k); ctx.lineTo(fx + k * 0.25, fy - k * 0.25); ctx.lineTo(fx + k, fy); ctx.lineTo(fx + k * 0.25, fy + k * 0.25); ctx.lineTo(fx, fy + k); ctx.lineTo(fx - k * 0.25, fy + k * 0.25); ctx.lineTo(fx - k, fy); ctx.lineTo(fx - k * 0.25, fy - k * 0.25); ctx.closePath(); ctx.fill(); }
-  // Plakette für Verbesserungen
-  if (UPIC[q.u]) { const bx = x + r * 0.7, by = y + r * 0.7, br = r * 0.44; ctx.beginPath(); ctx.arc(bx, by, br, 0, 6.283); g = ctx.createRadialGradient(bx - br * 0.3, by - br * 0.4, 1, bx, by, br); g.addColorStop(0, '#4a3442'); g.addColorStop(1, '#140a10'); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 3.5; ctx.strokeStyle = INK; ctx.stroke(); ctx.beginPath(); ctx.arc(bx, by, br - 2.5, 0, 6.283); ctx.lineWidth = 2; ctx.strokeStyle = rc; ctx.stroke(); ctx.save(); ctx.translate(bx, by); ctx.scale(br / 40, br / 40); UPIC[q.u](); ctx.restore(); }
   ctx = pc; return c;
 }
 // Schriftgröße so wählen, dass der Text in die Breite passt
@@ -1292,6 +1283,7 @@ function drawChoice(){
     const nm = q.u === 'pv' ? PV[q.k].name : SK[q.k].name;
     const lv = q.u === 'new' ? 'NEUER SKILL' : q.u === 'pv' ? 'PASSIV · Stufe ' + (PS[q.k] || 0) + ' → ' + ((PS[q.k] || 0) + 1) : 'Stufe ' + S[q.k].lvl + ' → ' + (S[q.k].lvl + 1);
     const lc = q.u === 'new' ? '#7cff9a' : q.u === 'pv' ? '#ffb23a' : '#d9c4ff';
+    const upg = q.u !== 'new' && q.u !== 'pv'; // Verbesserung: Wert groß und golden, z. B. „+30 % Schaden“
     const info = w => q.u === 'pv' ? wrapLines(PV[q.k].t(m), w) : q.u === 'new' ? wrapLines(SK[q.k].desc, w).concat(['Startschaden ×' + m.toFixed(1).replace('.', ',')]) : [UP[q.u].t(m)];
     if (big) {
       const ir = c.h >= 300 ? 42 : 34, iy = c.y + bh + 12 + ir, ny = iy + ir + 30, ty = ny + 52;
@@ -1299,7 +1291,7 @@ function drawChoice(){
       txt(nm, mx, ny, fitSize(nm, 24, c.w - 16, 14), '#f1e4d2');
       txt(lv, mx, ny + 26, 15, lc);
       ctx.font = '15px Georgia, serif'; ctx.fillStyle = '#e8d8c8';
-      info(c.w - 24).slice(0, Math.max(1, Math.floor((c.y + c.h - 22 - ty) / 20) + 1)).forEach((ln, j) => ctx.fillText(ln, mx, ty + j * 20));
+      info(c.w - 24).slice(0, Math.max(1, Math.floor((c.y + c.h - 22 - ty) / 20) + 1)).forEach((ln, j) => upg ? txt(ln, mx, ty + j * 20 + 2, 18, '#ffd24a') : ctx.fillText(ln, mx, ty + j * 20));
       if (!TOUCHMQ.matches) { ctx.font = '13px Georgia, serif'; ctx.fillStyle = '#9a8a94'; ctx.fillText('[' + (i + 1) + ']', c.x + c.w - 18, c.y + c.h - 8); }
     } else {
       const ir = Math.max(20, Math.min(34, (c.h - bh) * 0.36)), tx = c.x + 26 + ir * 2, tw = c.x + c.w - 10 - tx;
@@ -1310,7 +1302,7 @@ function drawChoice(){
       txt(nm, tx, y, fitSize(nm, 20, tw, 12), '#f1e4d2'); y += 20;
       txt(lv, tx, y, 14, lc); y += 18;
       ctx.font = '14px Georgia, serif'; ctx.fillStyle = '#e8d8c8';
-      el.forEach(ln => { ctx.fillText(ln, tx, y); y += 17; });
+      el.forEach(ln => { if (upg) txt(ln, tx, y + 1, 16, '#ffd24a'); else ctx.fillText(ln, tx, y); y += 17; });
     }
   });
 }
